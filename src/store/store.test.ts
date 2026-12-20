@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import 'fake-indexeddb/auto'
 import { useStore } from './index'
 import { db } from '../infra/db'
@@ -375,6 +375,27 @@ describe('payments', () => {
     expect(payments[0].amount).toBe(30)
     expect(payments[0].fromId).toBe(members[1].id)
     expect(payments[0].toId).toBe(members[0].id)
+  })
+
+  it('manté el pagament desat si falla el refresc posterior', async () => {
+    const group = await createGroupWithMembers('Viatge', ['Anna', 'Bernat'])
+    const refresh = vi.spyOn(reparteix, 'listPayments').mockRejectedValueOnce(new Error('Read failed'))
+    try {
+      await useStore.getState().addPayment({
+        groupId: group.id,
+        fromId: group.members[1].id,
+        toId: group.members[0].id,
+        amount: 30,
+        date: '2024-01-20',
+      })
+
+      expect(refresh).toHaveBeenCalledWith(group.id)
+      const saved = await reparteix.listPayments(group.id)
+      expect(saved).toHaveLength(1)
+      expect(useStore.getState().payments).toEqual(saved)
+    } finally {
+      refresh.mockRestore()
+    }
   })
 
   it("updatePayment actualitza el pagament a l'estat", async () => {

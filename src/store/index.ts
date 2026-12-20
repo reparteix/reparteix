@@ -148,8 +148,16 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   addPayment: async (payment) => {
-    await reparteix.addPayment(payment)
-    await get().loadGroupData(payment.groupId)
+    const saved = await reparteix.addPayment(payment)
+    try {
+      await get().loadGroupData(payment.groupId)
+    } catch {
+      // The write committed. Keep it visible even if the follow-up read fails.
+      const current = get()
+      if (current.currentGroupId === payment.groupId && !current.payments.some((p) => p.id === saved.id)) {
+        set({ payments: [...current.payments, saved] })
+      }
+    }
   },
 
   updatePayment: async (payment) => {
