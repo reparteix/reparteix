@@ -650,31 +650,37 @@ export function ExpenseList({ group }: ExpenseListProps) {
               </CardHeader>
               <CardContent>
                 <form onSubmit={handleSubmit} className="space-y-3">
-                  <div>
+                  <div className="space-y-1">
+                    <Label htmlFor="expense-description">Descripció</Label>
                     <Input
+                      id="expense-description"
                       type="text"
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
-                      placeholder="Descripció (p.ex. Sopar)"
+                      placeholder="P. ex. Sopar"
                       required
                     />
                   </div>
                   <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_180px]">
-                    <div className="flex gap-2">
-                      <Input
-                        type="text"
-                        inputMode="decimal"
-                        value={amount}
-                        onChange={(e) => setAmount(e.target.value)}
-                        placeholder="Import"
-                        step="0.01"
-                        min="0.01"
-                        className="flex-1"
-                        required
-                      />
-                      <span className="flex items-center text-muted-foreground">
-                        {group.currency}
-                      </span>
+                    <div className="space-y-1">
+                      <Label htmlFor="expense-amount">Import ({group.currency})</Label>
+                      <div className="flex gap-2">
+                        <Input
+                          id="expense-amount"
+                          type="text"
+                          inputMode="decimal"
+                          value={amount}
+                          onChange={(e) => setAmount(e.target.value)}
+                          placeholder="0,00"
+                          step="0.01"
+                          min="0.01"
+                          className="flex-1"
+                          required
+                        />
+                        <span className="flex items-center text-muted-foreground">
+                          {group.currency}
+                        </span>
+                      </div>
                     </div>
                     <div className="space-y-1">
                       <Label htmlFor="expense-date">Data</Label>
@@ -689,9 +695,9 @@ export function ExpenseList({ group }: ExpenseListProps) {
                     </div>
                   </div>
                   <div className="space-y-1">
-                    <Label>Qui ha pagat?</Label>
+                    <Label htmlFor="expense-payer">Qui ha pagat?</Label>
                     <Select value={payerId} onValueChange={setPayerId}>
-                      <SelectTrigger className="w-full">
+                      <SelectTrigger id="expense-payer" className="w-full">
                         <SelectValue placeholder="Selecciona..." />
                       </SelectTrigger>
                       <SelectContent>

@@ -111,7 +111,7 @@ export function ImportFromUrl() {
 
   return (
     <div className="min-h-screen bg-muted/50">
-      <div className="bg-gradient-to-br from-indigo-600 to-indigo-800 dark:from-indigo-800 dark:to-indigo-950 text-white px-4 pt-10 pb-12">
+      <div className="bg-gradient-to-br from-brand-banner-start to-brand-banner-end text-brand-banner-foreground px-4 pt-10 pb-12">
         <div className="max-w-2xl mx-auto flex items-center gap-3">
           <Button
             variant="ghost"
@@ -124,7 +124,7 @@ export function ImportFromUrl() {
           </Button>
           <div>
             <h1 className="text-2xl font-bold">Continuar un grup des d’un enllaç</h1>
-            <p className="text-indigo-200 text-sm">Obre un grup compartit i porta’l a aquest dispositiu</p>
+            <p className="text-brand-banner-muted text-sm">Obre un grup compartit i porta’l a aquest dispositiu</p>
           </div>
         </div>
       </div>
@@ -180,7 +180,7 @@ export function ImportFromUrl() {
                 {report && <SyncReportSummary report={report} />}
               </div>
               <Button
-                className="bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white"
+
                 onClick={() => navigate(`/group/${state.groupId}`)}
               >
                 Veure el grup
@@ -217,7 +217,7 @@ function PreviewCard({ envelope, exists, onImport, onImportAsCopy, onCancel }: P
       <CardContent className="space-y-6">
         {/* Group summary */}
         <div className="flex items-center gap-4 p-4 rounded-lg bg-muted">
-          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-indigo-50 dark:bg-indigo-950 text-3xl shrink-0">
+          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-brand-subtle text-3xl shrink-0">
             {group.icon ?? '👥'}
           </div>
           <div>

@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './brand.css';
 
 .qr-frame svg {
   width: 100%;
@@ -17,6 +18,7 @@
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
@@ -31,6 +33,20 @@
   --color-ring: var(--ring);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
+  --color-success-surface: var(--success-surface);
+  --color-success-border: var(--success-border);
+  --color-warning: var(--warning);
+  --color-warning-surface: var(--warning-surface);
+  --color-warning-border: var(--warning-border);
+  --color-brand-wash: var(--brand-wash);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-subtle: var(--brand-subtle);
+  --color-brand-subtle-foreground: var(--brand-subtle-foreground);
+  --color-brand-subtle-border: var(--brand-subtle-border);
+  --color-brand-banner-start: var(--brand-banner-start);
+  --color-brand-banner-end: var(--brand-banner-end);
+  --color-brand-banner-foreground: var(--brand-banner-foreground);
+  --color-brand-banner-muted: var(--brand-banner-muted);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -46,22 +62,35 @@
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0.006 286.029);
-  --primary-foreground: oklch(0.985 0 0);
+  --primary: var(--brand);
+  --primary-hover: var(--brand-strong);
+  --primary-foreground: #fff;
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
   --muted-foreground: oklch(0.556 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.985 0 0);
+  --destructive: #b91c1c;
+  --destructive-foreground: #fff;
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --ring: var(--primary);
   --radius: 0.625rem;
-  --success: oklch(0.546 0.16 152.535);
-  --success-foreground: oklch(0.985 0 0);
+  --brand-subtle: var(--brand-wash);
+  --brand-subtle-foreground: var(--brand-strong);
+  --brand-subtle-border: var(--brand-light-hover);
+  --brand-banner-start: var(--brand);
+  --brand-banner-end: var(--brand-strong);
+  --brand-banner-foreground: white;
+  --brand-banner-muted: var(--brand-wash);
+  --success: #166534;
+  --success-foreground: #fff;
+  --success-surface: #f0fdf4;
+  --success-border: #bbf7d0;
+  --warning: #854d0e;
+  --warning-surface: #fefce8;
+  --warning-border: #fde68a;
 }
 
 .dark {
@@ -71,21 +100,32 @@
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.985 0 0);
-  --primary-foreground: oklch(0.205 0.006 286.029);
+  --primary: var(--brand-light);
+  --primary-hover: var(--brand-light-hover);
+  --primary-foreground: var(--brand-deep);
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
   --muted-foreground: oklch(0.708 0 0);
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.985 0 0);
+  --destructive: #fca5a5;
+  --destructive-foreground: #450a0a;
   --border: oklch(0.369 0 0);
   --input: oklch(0.369 0 0);
-  --ring: oklch(0.556 0 0);
-  --success: oklch(0.627 0.194 149.214);
-  --success-foreground: oklch(0.985 0 0);
+  --ring: var(--primary);
+  --brand-subtle: var(--brand-deep);
+  --brand-subtle-foreground: var(--brand-wash);
+  --brand-subtle-border: var(--brand);
+  --brand-banner-start: var(--brand-strong);
+  --brand-banner-end: var(--brand-deep);
+  --success: #86efac;
+  --success-foreground: #052e16;
+  --success-surface: #052e16;
+  --success-border: #166534;
+  --warning: #fde68a;
+  --warning-surface: #422006;
+  --warning-border: #854d0e;
 }
 
 @keyframes accordion-down {

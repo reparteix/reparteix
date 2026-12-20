@@ -3,6 +3,7 @@ import { useStore } from '../../store'
 import { useNavigate } from 'react-router-dom'
 import { Plus, Trash2, Users, Upload, Archive, ChevronDown, Settings, MoreHorizontal, Copy } from 'lucide-react'
 import { ONBOARDING_COMPLETED_KEY } from './OnboardingWizard'
+import { BrandMark } from '@/components/BrandMark'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -111,11 +112,11 @@ export function GroupList() {
           onClick={() => navigate(`/group/${group.id}`)}
           className="min-w-0 flex-1 text-left flex items-center gap-3"
         >
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-50 dark:bg-indigo-950 text-xl shrink-0">
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-subtle text-xl shrink-0">
             {group.icon ? (
               group.icon
             ) : (
-              <Users className="h-5 w-5 text-indigo-400 dark:text-indigo-300" />
+              <Users className="h-5 w-5 text-brand-subtle-foreground" />
             )}
           </div>
           <div className="min-w-0 flex-1">
@@ -248,12 +249,15 @@ export function GroupList() {
       </AlertDialog>
 
       {/* Hero / Header */}
-      <div className="bg-gradient-to-br from-indigo-600 to-indigo-800 dark:from-indigo-800 dark:to-indigo-950 text-white px-4 pt-10 pb-12">
+      <div className="bg-gradient-to-br from-brand-banner-start to-brand-banner-end text-brand-banner-foreground px-4 pt-10 pb-12">
         <div className="max-w-2xl mx-auto">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h1 className="text-4xl font-bold tracking-tight mb-2">🧾 Reparteix</h1>
-              <p className="text-indigo-200 text-base">
+              <h1 className="mb-2 flex items-center gap-3 text-3xl font-bold tracking-tight sm:text-4xl">
+                <BrandMark />
+                Reparteix
+              </h1>
+              <p className="text-brand-banner-muted text-base">
                 Despeses compartides sense complicacions, sense comptes i amb les dades sota control.
               </p>
             </div>
@@ -262,12 +266,12 @@ export function GroupList() {
               size="icon"
               onClick={() => navigate('/preferences')}
               aria-label={hasPendingDeviceSetup ? 'Preferències, configuració pendent' : 'Preferències'}
-              className="relative shrink-0 bg-white/10 text-white hover:bg-white/20 dark:bg-white/10 dark:hover:bg-white/20"
+              className="relative shrink-0 bg-white/10 text-white hover:bg-white/20 focus-visible:ring-white"
             >
               <Settings className="h-4 w-4" />
               {hasPendingDeviceSetup && (
                 <span
-                  className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-red-400 ring-2 ring-indigo-700 dark:ring-indigo-950"
+                  className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-red-400 ring-2 ring-brand-banner-end"
                   aria-hidden="true"
                 />
               )}
@@ -302,7 +306,7 @@ export function GroupList() {
                       className="flex-1"
                       required
                     />
-                    <Button type="submit" className="bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white shrink-0">
+                    <Button type="submit" className="shrink-0">
                       <Plus className="h-4 w-4 mr-1" />
                       Crear
                     </Button>
@@ -319,7 +323,6 @@ export function GroupList() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <Button
                       onClick={() => setShowForm(true)}
-                      className="bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white"
                     >
                       <Plus className="h-4 w-4 mr-1" />
                       Nou grup
@@ -397,7 +400,7 @@ export function GroupList() {
           /* Empty state */
           <Card className="shadow-md mt-2">
             <div className="flex flex-col items-center text-center py-14 px-6">
-              <div className="flex h-20 w-20 items-center justify-center rounded-full bg-indigo-50 dark:bg-indigo-950 mb-5 text-4xl">
+              <div className="flex h-20 w-20 items-center justify-center rounded-full bg-brand-subtle mb-5 text-4xl">
                 👥
               </div>
               <h2 className="text-xl font-bold mb-2">Crea el teu primer grup</h2>
@@ -415,7 +418,7 @@ export function GroupList() {
                     placeholder="Nom del grup…"
                     required
                   />
-                  <Button type="submit" className="bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white w-full">
+                  <Button type="submit" className="w-full">
                     <Plus className="h-4 w-4 mr-1" />
                     Crear grup
                   </Button>
@@ -432,7 +435,7 @@ export function GroupList() {
                 <div className="flex flex-col items-center gap-3 w-full max-w-xs">
                   <Button
                     onClick={() => setShowForm(true)}
-                    className="bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white w-full"
+                    className="w-full"
                     size="lg"
                   >
                     <Plus className="h-4 w-4 mr-1" />

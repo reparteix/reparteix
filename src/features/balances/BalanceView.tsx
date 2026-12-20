@@ -174,12 +174,12 @@ export function BalanceView({ group }: BalanceViewProps) {
   return (
     <div>
       {/* Summary */}
-      <Card className="mb-6 border-indigo-100 dark:border-indigo-900 bg-indigo-50 dark:bg-indigo-950">
+      <Card className="mb-6 border-brand-subtle-border bg-brand-subtle">
         <CardHeader className="pb-2">
-          <CardDescription className="text-indigo-600 dark:text-indigo-400 font-medium">
+          <CardDescription className="text-brand-subtle-foreground font-medium">
             Total despeses
           </CardDescription>
-          <CardTitle className="text-2xl text-indigo-800 dark:text-indigo-200">
+          <CardTitle className="text-2xl text-brand-subtle-foreground">
             {formatMoney(totalExpenses, group.currency)}
           </CardTitle>
         </CardHeader>
@@ -213,8 +213,8 @@ export function BalanceView({ group }: BalanceViewProps) {
                   <span
                     className={cn(
                       'shrink-0 font-semibold tabular-nums',
-                      balance.total > 0 && 'text-green-600 dark:text-green-400',
-                      balance.total < 0 && 'text-red-600 dark:text-red-400',
+                      balance.total > 0 && 'text-success',
+                      balance.total < 0 && 'text-destructive',
                       balance.total === 0 && 'text-muted-foreground',
                     )}
                   >
@@ -232,8 +232,8 @@ export function BalanceView({ group }: BalanceViewProps) {
 
       {/* Settlements */}
       <div className="mb-4 space-y-3">
-        <div className="flex items-start gap-3 rounded-2xl border bg-amber-50/70 p-4 dark:border-amber-900 dark:bg-amber-950/40">
-          <div className="rounded-full bg-amber-100 p-2 text-amber-700 dark:bg-amber-900/60 dark:text-amber-300">
+        <div className="flex items-start gap-3 rounded-2xl border border-warning-border bg-warning-surface p-4">
+          <div className="rounded-full bg-warning/10 p-2 text-warning">
             <Wallet className="h-4 w-4" />
           </div>
           <div className="space-y-1">
@@ -296,8 +296,8 @@ export function BalanceView({ group }: BalanceViewProps) {
       <div className="relative grid gap-3">
         <AnimatePresence initial={false} mode="popLayout">
           {displayedSettlements.length === 0 ? (
-            <MotionCard key="balanced" className="relative z-10 border-emerald-100 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950">
-                <CardContent className="flex items-center justify-center gap-2 p-4 text-emerald-800 dark:text-emerald-300">
+            <MotionCard key="balanced" className="relative z-10 border-success-border bg-success-surface">
+                <CardContent className="flex items-center justify-center gap-2 p-4 text-success">
                   <span className="relative shrink-0" aria-hidden="true">
                     <Check className="relative z-10 h-4 w-4" />
                     {celebrating && !reduceMotion && (
@@ -318,8 +318,8 @@ export function BalanceView({ group }: BalanceViewProps) {
               exit={reduceMotion ? undefined : { opacity: 0, y: -4, pointerEvents: 'none' }}
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
               className={isRecorded
-                ? 'border-emerald-200 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950'
-                : 'border-amber-100 bg-amber-50 dark:border-amber-900 dark:bg-amber-950'}
+                ? 'border-success-border bg-success-surface'
+                : 'border-warning-border bg-warning-surface'}
             >
               <CardContent className="space-y-4 p-4">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -337,7 +337,7 @@ export function BalanceView({ group }: BalanceViewProps) {
                           animate={{ opacity: 1, scale: 1 }}
                           transition={{ duration: 0.12 }}
                         >
-                          <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-300" />
+                          <Check className="h-4 w-4 text-success" />
                         </motion.span>
                       ) : <ArrowRight aria-hidden="true" className="h-4 w-4 text-muted-foreground" />}
                       <span className="font-semibold">{getMemberName(s.toId)}</span>
@@ -352,8 +352,8 @@ export function BalanceView({ group }: BalanceViewProps) {
                   <Badge variant="outline" className={cn(
                     'w-fit px-3 py-1 text-sm font-semibold',
                     isRecorded
-                      ? 'border-emerald-200 text-emerald-800 dark:border-emerald-800 dark:text-emerald-300'
-                      : 'border-amber-300 text-amber-800 dark:border-amber-700 dark:text-amber-300',
+                      ? 'border-success-border text-success'
+                      : 'border-warning-border text-warning',
                   )}>
                     {formatMoney(s.amount, group.currency)}
                   </Badge>
@@ -361,7 +361,7 @@ export function BalanceView({ group }: BalanceViewProps) {
 
                 <div className="flex flex-wrap gap-2">
                   {sharedSettlementKey === settlementKey ? (
-                    <span className="flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-600 dark:border-indigo-900 dark:bg-indigo-950 dark:text-indigo-300">
+                    <span className="flex items-center gap-1 rounded-md border border-brand-subtle-border bg-brand-subtle px-3 py-2 text-xs font-medium text-brand-subtle-foreground">
                       <Check className="h-3 w-3" />
                       Recordatori compartit
                     </span>
@@ -380,14 +380,13 @@ export function BalanceView({ group }: BalanceViewProps) {
                   )}
                   <Button
                     size="sm"
+                    variant={isRecorded ? 'outline' : 'default'}
                     aria-disabled={recording !== null}
                     onClick={(event) => handleRecordPayment(s, event.currentTarget)}
                     title={isRecorded ? undefined : 'Registrar aquest pagament'}
                     className={cn(
                       'h-9 text-xs aria-disabled:cursor-default',
-                      isRecorded
-                        ? 'border border-emerald-200 bg-transparent text-emerald-800 hover:bg-transparent dark:border-emerald-800 dark:text-emerald-300'
-                        : 'bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-700 dark:hover:bg-emerald-800',
+                      isRecorded && 'border-success-border bg-transparent text-success hover:bg-transparent hover:text-success',
                     )}
                   >
                     <Check className="h-4 w-4" />
