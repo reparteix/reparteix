@@ -1,3 +1,13 @@
+## [1.52.1](https://github.com/reparteix/reparteix/compare/v1.52.0...v1.52.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* align app branding with the Reparteix landing ([91f8164](https://github.com/reparteix/reparteix/commit/91f8164b22b18cdd7223a5611e4af12913b99905))
+* complete the accessibility and visual consistency audit ([f5d7fd5](https://github.com/reparteix/reparteix/commit/f5d7fd50177d0080a53064eeeb946c3c98db5ae1))
+* improve payment contrast and form labels ([73416bd](https://github.com/reparteix/reparteix/commit/73416bd0102bd218e80584016c170dcd401adcff))
+* unify primary actions and define the shared brand theme ([f62c6c8](https://github.com/reparteix/reparteix/commit/f62c6c80b9678c73cf77ffdd1b31579f660a98cc))
+
 # [1.52.0](https://github.com/reparteix/reparteix/compare/v1.51.4...v1.52.0) (2026-12-20)
 
 
