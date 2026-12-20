@@ -35,7 +35,7 @@ type Recording = {
 }
 
 export function BalanceView({ group }: BalanceViewProps) {
-  const { expenses, payments, addPayment } = useStore()
+  const { expenses, payments, addPayment, paymentBalanceChange } = useStore()
   const reduceMotion = useReducedMotion()
   const [recording, setRecording] = useState<Recording | null>(null)
   const [paymentFeedback, setPaymentFeedback] = useState<'recorded' | 'balanced' | 'error' | null>(null)
@@ -192,19 +192,25 @@ export function BalanceView({ group }: BalanceViewProps) {
           {balances.map((balance) => {
             const member = activeMembers.find((m) => m.id === balance.memberId)
             if (!member) return null
+            const updated = paymentBalanceChange?.groupId === group.id &&
+              paymentBalanceChange.memberIds.includes(balance.memberId)
             return (
-              <Card key={balance.memberId}>
+              <Card key={balance.memberId} className={cn(
+                'motion-safe:transition-colors motion-safe:duration-300',
+                updated && 'border-primary/40 bg-primary/10',
+              )}>
                 <CardContent className="flex items-center justify-between p-3">
-                  <div className="flex items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <span
                       className="w-3 h-3 rounded-full"
                       style={{ backgroundColor: member.color }}
                     />
                     <span className="font-medium">{member.name}</span>
+                    {updated && <Badge variant="secondary">Actualitzat</Badge>}
                   </div>
                   <span
                     className={cn(
-                      'font-semibold',
+                      'shrink-0 font-semibold tabular-nums',
                       balance.total > 0 && 'text-green-600 dark:text-green-400',
                       balance.total < 0 && 'text-red-600 dark:text-red-400',
                       balance.total === 0 && 'text-muted-foreground',

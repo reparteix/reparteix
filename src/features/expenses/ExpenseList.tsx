@@ -813,18 +813,27 @@ export function ExpenseList({ group }: ExpenseListProps) {
                   )}
                   {previewShares && splitAmong.length > 0 && (
                     <div className="space-y-1">
-                      <Label className="text-sm text-muted-foreground">
-                        Preview del repartiment
-                      </Label>
+                      <p className="text-sm font-medium">Repartiment per persona</p>
                       <div className="rounded-md border p-2 space-y-1 bg-muted/30">
                         {splitAmong.map((id) => {
                           const share = previewShares[id] ?? 0
                           return (
-                            <div key={id} className="flex justify-between text-sm">
-                              <span>{getMemberName(id)}</span>
-                              <span className="font-medium tabular-nums">
-                                {formatMoney(share, group.currency)}
-                              </span>
+                            <div key={id} className="space-y-1 py-1">
+                              <div className="flex justify-between gap-2 text-sm">
+                                <span>{getMemberName(id)}</span>
+                                <span className="shrink-0 font-medium tabular-nums">
+                                  {formatMoney(share, group.currency)}
+                                </span>
+                              </div>
+                              <div aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-muted">
+                                <div
+                                  className="h-full origin-left rounded-full motion-safe:transition-transform motion-safe:duration-200"
+                                  style={{
+                                    backgroundColor: getMemberColor(id),
+                                    transform: `scaleX(${Math.min(1, Math.max(0, share / numAmountPreview))})`,
+                                  }}
+                                />
+                              </div>
                             </div>
                           )
                         })}

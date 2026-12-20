@@ -2,12 +2,18 @@ import { create } from 'zustand'
 import type { Group, Expense, Payment } from '../domain/entities'
 import { reparteix } from '../sdk'
 
+type PaymentBalanceChange = {
+  groupId: string
+  memberIds: string[]
+}
+
 interface AppState {
   groups: Group[]
   groupTotals: Record<string, number>
   expenses: Expense[]
   payments: Payment[]
   currentGroupId: string | null
+  paymentBalanceChange: PaymentBalanceChange | null
 
   // Actions
   loadGroups: () => Promise<void>
@@ -34,12 +40,24 @@ interface AppState {
   importGroup: (raw: unknown) => Promise<Group>
 }
 
+function highlightPaymentBalances(payment: Pick<Payment, 'groupId' | 'fromId' | 'toId' | 'amount'>) {
+  if (payment.fromId === payment.toId || Math.round(payment.amount * 100) === 0) return
+  const change = { groupId: payment.groupId, memberIds: [payment.fromId, payment.toId] }
+  useStore.setState({ paymentBalanceChange: change })
+  setTimeout(() => {
+    if (useStore.getState().paymentBalanceChange === change) {
+      useStore.setState({ paymentBalanceChange: null })
+    }
+  }, 6500)
+}
+
 export const useStore = create<AppState>((set, get) => ({
   groups: [],
   groupTotals: {},
   expenses: [],
   payments: [],
   currentGroupId: null,
+  paymentBalanceChange: null,
 
   loadGroups: async () => {
     const [groups, groupTotals] = await Promise.all([
@@ -164,6 +182,7 @@ export const useStore = create<AppState>((set, get) => ({
         set({ payments: [...current.payments, saved] })
       }
     }
+    highlightPaymentBalances(saved)
   },
 
   updatePayment: async (payment) => {
@@ -183,6 +202,7 @@ export const useStore = create<AppState>((set, get) => ({
         set((state) => ({ payments: state.payments.filter((entry) => entry.id !== id) }))
       }
     }
+    highlightPaymentBalances(payment)
   },
 
   setCurrentGroup: (groupId) => {
