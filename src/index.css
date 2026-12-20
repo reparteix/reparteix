@@ -31,6 +31,9 @@
   --color-ring: var(--ring);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
+  --color-brand-banner-start: var(--brand-banner-start);
+  --color-brand-banner-end: var(--brand-banner-end);
+  --color-brand-banner-foreground: var(--brand-banner-foreground);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -60,6 +63,9 @@
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
   --radius: 0.625rem;
+  --brand-banner-start: var(--color-indigo-600);
+  --brand-banner-end: var(--color-indigo-800);
+  --brand-banner-foreground: white;
   --success: oklch(0.546 0.16 152.535);
   --success-foreground: oklch(0.985 0 0);
 }
@@ -84,6 +90,8 @@
   --border: oklch(0.369 0 0);
   --input: oklch(0.369 0 0);
   --ring: oklch(0.556 0 0);
+  --brand-banner-start: var(--color-indigo-800);
+  --brand-banner-end: var(--color-indigo-950);
   --success: oklch(0.627 0.194 149.214);
   --success-foreground: oklch(0.985 0 0);
 }

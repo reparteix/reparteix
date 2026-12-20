@@ -318,13 +318,13 @@ export function SettlementList({ group }: SettlementListProps) {
                 transition={rowTransition}
                 className={editedId === payment.id ? 'border-success bg-success/10' : undefined}
               >
-                <CardContent className="flex items-center justify-between p-3">
-                  <div className="flex-1">
+                <CardContent className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 p-3">
+                  <div className="min-w-0 flex-1 basis-28">
                     <div className="flex flex-wrap items-center gap-2 font-medium">
-                      <span className="flex items-center gap-1">
-                        {getMemberName(payment.fromId)}
-                        <ArrowRight className="h-4 w-4 text-muted-foreground" />
-                        {getMemberName(payment.toId)}
+                      <span className="flex min-w-0 items-center gap-1 wrap-anywhere">
+                        <span className="min-w-0">{getMemberName(payment.fromId)}</span>
+                        <ArrowRight className="size-4 shrink-0 text-muted-foreground" />
+                        <span className="min-w-0">{getMemberName(payment.toId)}</span>
                       </span>
                       {editedId === payment.id && <Badge className="bg-success text-success-foreground">Editat ara</Badge>}
                       {isEdited && editedId !== payment.id && (
@@ -343,15 +343,15 @@ export function SettlementList({ group }: SettlementListProps) {
                       {payment.date}
                     </div>
                   </div>
-                  <div className="flex items-center gap-3 ml-4">
-                    <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                  <div className="flex max-w-full flex-wrap items-center gap-1">
+                    <span className="mr-1 wrap-anywhere font-semibold text-emerald-600 dark:text-emerald-400">
                       {formatMoney(payment.amount, group.currency)}
                     </span>
                     {!group.archived && (
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                        className="size-11 shrink-0 text-muted-foreground hover:text-foreground"
                         onClick={() => startEditing(payment)}
                         title="Editar pagament"
                         aria-label="Editar pagament"
@@ -365,7 +365,7 @@ export function SettlementList({ group }: SettlementListProps) {
                         variant="ghost"
                         size="icon"
                         aria-label="Eliminar pagament"
-                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                        className="size-11 shrink-0 text-muted-foreground hover:text-destructive"
                         onClick={(event) => {
                           deleteTrigger.current = event.currentTarget
                           setFeedback(null)

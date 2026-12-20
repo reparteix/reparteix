@@ -111,7 +111,7 @@ export function ImportFromUrl() {
 
   return (
     <div className="min-h-screen bg-muted/50">
-      <div className="bg-gradient-to-br from-indigo-600 to-indigo-800 dark:from-indigo-800 dark:to-indigo-950 text-white px-4 pt-10 pb-12">
+      <div className="bg-gradient-to-br from-brand-banner-start to-brand-banner-end text-brand-banner-foreground px-4 pt-10 pb-12">
         <div className="max-w-2xl mx-auto flex items-center gap-3">
           <Button
             variant="ghost"

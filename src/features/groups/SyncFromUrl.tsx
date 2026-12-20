@@ -124,7 +124,7 @@ export function SyncFromUrl() {
   if (decodeError) {
     return (
       <div className="min-h-screen bg-muted/50">
-        <div className="bg-gradient-to-br from-indigo-600 to-indigo-800 dark:from-indigo-800 dark:to-indigo-950 text-white px-4 pt-10 pb-12">
+        <div className="bg-gradient-to-br from-brand-banner-start to-brand-banner-end text-brand-banner-foreground px-4 pt-10 pb-12">
           <div className="max-w-2xl mx-auto flex items-center gap-3">
             <Button
               variant="ghost"
@@ -161,7 +161,7 @@ export function SyncFromUrl() {
 
   return (
     <div className="min-h-screen bg-muted/50">
-      <div className="bg-gradient-to-br from-indigo-600 to-indigo-800 dark:from-indigo-800 dark:to-indigo-950 text-white px-4 pt-10 pb-12">
+      <div className="bg-gradient-to-br from-brand-banner-start to-brand-banner-end text-brand-banner-foreground px-4 pt-10 pb-12">
         <div className="max-w-2xl mx-auto flex items-center gap-3">
           <Button
             variant="ghost"
@@ -195,7 +195,7 @@ export function SyncFromUrl() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 {LOADING_STATES.has(sync.state) && sync.state !== 'waiting-for-peer' && (
-                  <Loader2 className="h-5 w-5 text-primary animate-spin" />
+                  <Loader2 className="h-5 w-5 text-primary motion-safe:animate-spin" />
                 )}
                 {sync.state === 'completed' && (
                   <CheckCircle2 className="h-5 w-5 text-success" />
@@ -204,7 +204,7 @@ export function SyncFromUrl() {
                   <AlertCircle className="h-5 w-5 text-destructive" />
                 )}
                 {sync.state === 'waiting-for-peer' && (
-                  <RefreshCw className="h-5 w-5 text-primary animate-spin" />
+                  <RefreshCw className="h-5 w-5 text-primary motion-safe:animate-spin" />
                 )}
 
                 <Badge
@@ -247,7 +247,7 @@ export function SyncFromUrl() {
               <div className="space-y-1.5">
                 <div className="h-2 overflow-hidden rounded-full bg-muted">
                   <div
-                    className="h-full rounded-full bg-primary transition-[width] duration-200 ease-out"
+                    className="h-full rounded-full bg-primary motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-out"
                     style={{ width: `${transferProgressPercent}%` }}
                   />
                 </div>

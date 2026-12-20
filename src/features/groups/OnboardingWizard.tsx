@@ -190,7 +190,7 @@ export function OnboardingWizard() {
           <div className="text-sm text-muted-foreground">Pas {draft.step} de 3</div>
         </div>
 
-        <Card className="overflow-hidden border-0 bg-gradient-to-br from-indigo-600 via-indigo-600 to-violet-600 p-6 text-white shadow-lg sm:p-8">
+        <Card className="overflow-hidden border-0 bg-gradient-to-br from-brand-banner-start to-brand-banner-end p-6 text-brand-banner-foreground shadow-lg sm:p-8">
           <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
             <div className="space-y-3">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15 text-white backdrop-blur">
