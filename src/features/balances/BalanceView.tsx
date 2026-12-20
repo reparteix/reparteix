@@ -380,14 +380,13 @@ export function BalanceView({ group }: BalanceViewProps) {
                   )}
                   <Button
                     size="sm"
+                    variant={isRecorded ? 'outline' : 'success'}
                     aria-disabled={recording !== null}
                     onClick={(event) => handleRecordPayment(s, event.currentTarget)}
                     title={isRecorded ? undefined : 'Registrar aquest pagament'}
                     className={cn(
                       'h-9 text-xs aria-disabled:cursor-default',
-                      isRecorded
-                        ? 'border border-emerald-200 bg-transparent text-emerald-800 hover:bg-transparent dark:border-emerald-800 dark:text-emerald-300'
-                        : 'bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-700 dark:hover:bg-emerald-800',
+                      isRecorded && 'border border-emerald-200 bg-transparent text-emerald-800 hover:bg-transparent dark:border-emerald-800 dark:text-emerald-300',
                     )}
                   >
                     <Check className="h-4 w-4" />

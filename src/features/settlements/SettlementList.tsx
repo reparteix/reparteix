@@ -196,7 +196,8 @@ export function SettlementList({ group }: SettlementListProps) {
             !group.archived && (
               <Button
                 onClick={() => setShowForm(true)}
-                className="w-full mb-4 bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+                variant="success"
+                className="mb-4 w-full"
               >
                 <Plus className="mr-2 h-4 w-4" />
                 Nou pagament
@@ -246,26 +247,31 @@ export function SettlementList({ group }: SettlementListProps) {
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="flex gap-2">
-                    <Input
-                      type="text"
-                      inputMode="decimal"
-                      value={amount}
-                      onChange={(e) => setAmount(e.target.value)}
-                      placeholder="Import"
-                      step="0.01"
-                      min="0.01"
-                      className="flex-1"
-                      required
-                    />
-                    <span className="flex items-center text-muted-foreground">
-                      {group.currency}
-                    </span>
+                  <div className="space-y-1">
+                    <Label htmlFor="payment-amount">Import ({group.currency})</Label>
+                    <div className="flex gap-2">
+                      <Input
+                        id="payment-amount"
+                        type="text"
+                        inputMode="decimal"
+                        value={amount}
+                        onChange={(e) => setAmount(e.target.value)}
+                        placeholder="0,00"
+                        step="0.01"
+                        min="0.01"
+                        className="flex-1"
+                        required
+                      />
+                      <span className="flex items-center text-muted-foreground">
+                        {group.currency}
+                      </span>
+                    </div>
                   </div>
                   <div className="flex gap-2">
                     <Button
                       type="submit"
-                      className="flex-1 bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+                      variant="success"
+                      className="flex-1"
                     >
                       {editingPaymentId ? 'Guardar canvis' : 'Registrar pagament'}
                     </Button>
