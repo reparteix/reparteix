@@ -356,6 +356,27 @@ describe('expenses', () => {
 
 // ─── Payments ─────────────────────────────────────────────────────────────────
 
+it('retorna la despesa desada si fallen les lectures posteriors', async () => {
+  const group = await createGroupWithMembers('Viatge', ['Anna', 'Bernat'])
+  const refresh = vi.spyOn(reparteix, 'listPayments').mockRejectedValueOnce(new Error('Read failed'))
+  const groups = vi.spyOn(reparteix, 'listGroups').mockRejectedValueOnce(new Error('Read failed'))
+  try {
+    const saved = await useStore.getState().addExpense({
+      groupId: group.id,
+      description: 'Sopar',
+      amount: 60,
+      payerId: group.members[0].id,
+      splitAmong: group.members.map((m) => m.id),
+      date: '2024-01-15',
+    })
+    expect(await db.expenses.toArray()).toEqual([saved])
+    expect(useStore.getState().expenses).toEqual([saved])
+  } finally {
+    refresh.mockRestore()
+    groups.mockRestore()
+  }
+})
+
 describe('payments', () => {
   it("addPayment afegeix un pagament visible a l'estat", async () => {
     const group = await createGroupWithMembers('Viatge', ['Anna', 'Bernat'])

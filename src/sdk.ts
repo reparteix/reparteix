@@ -404,8 +404,10 @@ export const reparteix = {
       updatedAt: timestamp,
       deleted: false,
     }
-    await db.expenses.add(newExpense)
-    await appendActivity({ groupId: newExpense.groupId, entityType: 'expense', entityId: newExpense.id, action: 'expense.created', after: sanitizeActivitySnapshot(newExpense) })
+    await db.transaction('rw', db.expenses, db.activity, async () => {
+      await db.expenses.add(newExpense)
+      await appendActivity({ groupId: newExpense.groupId, entityType: 'expense', entityId: newExpense.id, action: 'expense.created', after: sanitizeActivitySnapshot(newExpense) })
+    })
     return newExpense
   },
 

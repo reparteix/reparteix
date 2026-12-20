@@ -109,8 +109,14 @@ export const useStore = create<AppState>((set, get) => ({
 
   addExpense: async (expense) => {
     const newExpense = await reparteix.addExpense(expense)
-    await Promise.all([
-      get().loadGroupData(expense.groupId),
+    await Promise.allSettled([
+      get().loadGroupData(expense.groupId).catch(() => {
+        // The write committed, even if the group could not be refreshed.
+        const current = get()
+        if (current.currentGroupId === expense.groupId && !current.expenses.some((e) => e.id === newExpense.id)) {
+          set({ expenses: [...current.expenses, newExpense] })
+        }
+      }),
       get().loadGroups(),
     ])
     return newExpense
