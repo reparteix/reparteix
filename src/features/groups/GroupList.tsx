@@ -3,6 +3,7 @@ import { useStore } from '../../store'
 import { useNavigate } from 'react-router-dom'
 import { Plus, Trash2, Users, Upload, Archive, ChevronDown, Settings, MoreHorizontal, Copy } from 'lucide-react'
 import { ONBOARDING_COMPLETED_KEY } from './OnboardingWizard'
+import { BrandMark } from '@/components/BrandMark'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -252,8 +253,11 @@ export function GroupList() {
         <div className="max-w-2xl mx-auto">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h1 className="text-4xl font-bold tracking-tight mb-2">🧾 Reparteix</h1>
-              <p className="text-indigo-200 text-base">
+              <h1 className="mb-2 flex items-center gap-3 text-3xl font-bold tracking-tight sm:text-4xl">
+                <BrandMark />
+                Reparteix
+              </h1>
+              <p className="text-brand-banner-muted text-base">
                 Despeses compartides sense complicacions, sense comptes i amb les dades sota control.
               </p>
             </div>
@@ -267,7 +271,7 @@ export function GroupList() {
               <Settings className="h-4 w-4" />
               {hasPendingDeviceSetup && (
                 <span
-                  className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-red-400 ring-2 ring-indigo-700 dark:ring-indigo-950"
+                  className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-red-400 ring-2 ring-brand-banner-end"
                   aria-hidden="true"
                 />
               )}

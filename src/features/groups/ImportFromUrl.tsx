@@ -124,7 +124,7 @@ export function ImportFromUrl() {
           </Button>
           <div>
             <h1 className="text-2xl font-bold">Continuar un grup des d’un enllaç</h1>
-            <p className="text-indigo-200 text-sm">Obre un grup compartit i porta’l a aquest dispositiu</p>
+            <p className="text-brand-banner-muted text-sm">Obre un grup compartit i porta’l a aquest dispositiu</p>
           </div>
         </div>
       </div>

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Check, Plus, Shield, Sparkles, Users, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Plus, Shield, Users, X } from 'lucide-react'
 import { useStore } from '../../store'
+import { BrandMark } from '@/components/BrandMark'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -191,14 +192,12 @@ export function OnboardingWizard() {
         </div>
 
         <Card className="overflow-hidden border-0 bg-gradient-to-br from-brand-banner-start to-brand-banner-end p-6 text-brand-banner-foreground shadow-lg sm:p-8">
-          <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
             <div className="space-y-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15 text-white backdrop-blur">
-                <Sparkles className="h-6 w-6" />
-              </div>
+              <BrandMark />
               <div className="space-y-2">
                 <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Comença ràpid i veu el primer balanç en menys d’un minut</h1>
-                <p className="max-w-xl text-sm text-indigo-100 sm:text-base">
+                <p className="max-w-xl text-sm text-brand-banner-muted sm:text-base">
                   Crea un grup, afegeix la gent i apunta la primera despesa. La idea és que vegis valor de seguida, sense configuracions ni comptes.
                 </p>
               </div>
@@ -207,7 +206,7 @@ export function OnboardingWizard() {
                 Sense comptes. Les dades queden sota el teu control des del primer moment.
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-2 text-center text-xs font-medium sm:w-72">
+            <div className="grid grid-cols-3 gap-2 text-center text-xs font-medium md:w-56 md:shrink-0">
               {[
                 { step: 1, label: 'Grup' },
                 { step: 2, label: 'Membres' },
@@ -218,7 +217,7 @@ export function OnboardingWizard() {
                 return (
                   <div
                     key={item.step}
-                    className={`rounded-2xl border px-3 py-3 ${isActive ? 'border-white/50 bg-white text-indigo-700 shadow-sm' : isDone ? 'border-white/20 bg-white/15 text-white' : 'border-white/15 bg-black/10 text-white/70'}`}
+                    className={`rounded-2xl border px-2 py-3 ${isActive ? 'border-white/50 bg-white text-indigo-700 shadow-sm' : isDone ? 'border-white/20 bg-white/15 text-white' : 'border-white/15 bg-black/10 text-white/70'}`}
                   >
                     <div className="mb-1 text-[11px] uppercase tracking-wide">Pas {item.step}</div>
                     <div>{item.label}</div>

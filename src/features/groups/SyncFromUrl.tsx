@@ -137,7 +137,7 @@ export function SyncFromUrl() {
             </Button>
             <div>
               <h1 className="text-2xl font-bold">Sincronització P2P</h1>
-              <p className="text-indigo-200 text-sm">Via enllaç directe</p>
+              <p className="text-brand-banner-muted text-sm">Via enllaç directe</p>
             </div>
           </div>
         </div>
@@ -174,7 +174,7 @@ export function SyncFromUrl() {
           </Button>
           <div>
             <h1 className="text-2xl font-bold">Continuar grup en aquest dispositiu</h1>
-            <p className="text-indigo-200 text-sm">Via enllaç o QR</p>
+            <p className="text-brand-banner-muted text-sm">Via enllaç o QR</p>
           </div>
         </div>
       </div>
