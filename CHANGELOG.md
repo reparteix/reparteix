@@ -1,3 +1,14 @@
+# [1.52.0](https://github.com/reparteix/reparteix/compare/v1.51.4...v1.52.0) (2026-12-20)
+
+
+### Features
+
+* add settlement haptics and archive and sync feedback ([644a901](https://github.com/reparteix/reparteix/commit/644a901b68136174b95b0f981e55c6e0b03abf2a))
+* animate payment deletion and editing feedback ([697b3ed](https://github.com/reparteix/reparteix/commit/697b3ed1c57aaedbf70df94e25454f3840f4850a))
+* animate payment settlements and celebrate a balanced group ([0dd743b](https://github.com/reparteix/reparteix/commit/0dd743b214959c01a4e2420d19b3f1375a714d62))
+* show feedback when expenses change ([b0723d7](https://github.com/reparteix/reparteix/commit/b0723d7dbbe60c58c2cdeddf4fa43a5812eea776))
+* visualize expense shares and highlight updated balances ([fa8ab22](https://github.com/reparteix/reparteix/commit/fa8ab225da35f026fd9dd9cbbc6f95d0a59e5054))
+
 ## [1.51.4](https://github.com/reparteix/reparteix/compare/v1.51.3...v1.51.4) (2026-06-25)
 
 
