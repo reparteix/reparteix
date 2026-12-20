@@ -7,7 +7,6 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
 import { useStore } from '../../store'
 import { ExpenseList } from '../expenses/ExpenseList'
-import { BalanceView } from '../balances/BalanceView'
 import { SettlementList } from '../settlements/SettlementList'
 import {
   AlertDialog,
@@ -22,6 +21,7 @@ import {
 } from '@/components/ui/alert-dialog'
 
 const SyncPanel = lazy(() => import('./SyncPanel').then((m) => ({ default: m.SyncPanel })))
+const BalanceView = lazy(() => import('../balances/BalanceView').then((m) => ({ default: m.BalanceView })))
 
 export function GroupDetail() {
   const { groupId } = useParams<{ groupId: string }>()
@@ -318,7 +318,9 @@ export function GroupDetail() {
           <ExpenseList group={group} />
         </TabsContent>
         <TabsContent value="balances" className="flex-1 overflow-y-auto min-h-0 pb-4">
-          <BalanceView group={group} />
+          <Suspense fallback={<p className="p-4 text-sm text-muted-foreground">Carregant…</p>}>
+            <BalanceView key={group.id} group={group} />
+          </Suspense>
         </TabsContent>
         <TabsContent value="settlements" className="flex-1 overflow-y-auto min-h-0 pb-4">
           <SettlementList group={group} />
