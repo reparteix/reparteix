@@ -217,7 +217,7 @@ export function OnboardingWizard() {
                 return (
                   <div
                     key={item.step}
-                    className={`rounded-2xl border px-2 py-3 ${isActive ? 'border-white/50 bg-white text-indigo-700 shadow-sm' : isDone ? 'border-white/20 bg-white/15 text-white' : 'border-white/15 bg-black/10 text-white/70'}`}
+                    className={`rounded-2xl border px-2 py-3 ${isActive ? 'border-brand-wash bg-brand-wash text-brand-strong shadow-sm' : isDone ? 'border-white/20 bg-white/15 text-white' : 'border-white/15 bg-black/10 text-white/70'}`}
                   >
                     <div className="mb-1 text-[11px] uppercase tracking-wide">Pas {item.step}</div>
                     <div>{item.label}</div>
@@ -235,7 +235,7 @@ export function OnboardingWizard() {
           <Card className="rounded-3xl p-6 shadow-sm sm:p-8">
             <form onSubmit={handleCreateGroup} className="space-y-6">
               <div className="space-y-2">
-                <p className="text-sm font-medium text-indigo-600 dark:text-indigo-400">Pas 1</p>
+                <p className="text-sm font-medium text-primary">Pas 1</p>
                 <h2 className="text-2xl font-semibold tracking-tight">Com es diu el grup?</h2>
                 <p className="text-sm text-muted-foreground">Posa-li un nom clar i tira. La resta la podràs ajustar després, des del mateix grup.</p>
               </div>
@@ -264,7 +264,7 @@ export function OnboardingWizard() {
           <Card className="rounded-3xl p-6 shadow-sm sm:p-8">
             <form onSubmit={handleCreateMembers} className="space-y-6">
               <div className="space-y-2">
-                <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400">
+                <div className="flex items-center gap-2 text-primary">
                   <Users className="h-4 w-4" />
                   <p className="text-sm font-medium">Pas 2</p>
                 </div>
@@ -274,7 +274,7 @@ export function OnboardingWizard() {
               <div className="space-y-3">
                 {draft.memberNames.map((memberName, index) => (
                   <div key={index} className="flex items-center gap-2 rounded-2xl border bg-background p-2">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-sm font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-subtle text-sm font-semibold text-brand-subtle-foreground">
                       {index + 1}
                     </div>
                     <Input
@@ -317,7 +317,7 @@ export function OnboardingWizard() {
           <Card className="rounded-3xl p-6 shadow-sm sm:p-8">
             <form onSubmit={handleCreateFirstExpense} className="space-y-6">
               <div className="space-y-2">
-                <p className="text-sm font-medium text-indigo-600 dark:text-indigo-400">Pas 3</p>
+                <p className="text-sm font-medium text-primary">Pas 3</p>
                 <h2 className="text-2xl font-semibold tracking-tight">Registra la primera despesa</h2>
                 <p className="text-sm text-muted-foreground">Amb això ja veuràs qui ha pagat, com queda repartit i si algú ha d’abonar diners.</p>
               </div>
@@ -401,7 +401,7 @@ export function OnboardingWizard() {
                   <div className="font-medium">{draft.expenseDescription.trim() || 'Sense definir'}{draft.expenseAmount && !Number.isNaN(parseLocaleNumber(draft.expenseAmount)) ? ` · ${formatMoney(parseLocaleNumber(draft.expenseAmount))}` : ''}</div>
                 </div>
               </div>
-              <div className="rounded-2xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-900 dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-100">
+              <div className="rounded-2xl border border-brand-subtle-border bg-brand-subtle p-4 text-sm text-brand-subtle-foreground">
                 Aquest flux està pensat perquè comencis ràpid. Ja tindràs temps després per compartir, sincronitzar o guardar còpies del grup.
               </div>
             </div>

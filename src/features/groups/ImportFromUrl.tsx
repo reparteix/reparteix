@@ -180,7 +180,7 @@ export function ImportFromUrl() {
                 {report && <SyncReportSummary report={report} />}
               </div>
               <Button
-                className="bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white"
+
                 onClick={() => navigate(`/group/${state.groupId}`)}
               >
                 Veure el grup
@@ -217,7 +217,7 @@ function PreviewCard({ envelope, exists, onImport, onImportAsCopy, onCancel }: P
       <CardContent className="space-y-6">
         {/* Group summary */}
         <div className="flex items-center gap-4 p-4 rounded-lg bg-muted">
-          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-indigo-50 dark:bg-indigo-950 text-3xl shrink-0">
+          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-brand-subtle text-3xl shrink-0">
             {group.icon ?? '👥'}
           </div>
           <div>

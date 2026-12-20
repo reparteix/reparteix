@@ -196,7 +196,6 @@ export function SettlementList({ group }: SettlementListProps) {
             !group.archived && (
               <Button
                 onClick={() => setShowForm(true)}
-                variant="success"
                 className="mb-4 w-full"
               >
                 <Plus className="mr-2 h-4 w-4" />
@@ -270,7 +269,6 @@ export function SettlementList({ group }: SettlementListProps) {
                   <div className="flex gap-2">
                     <Button
                       type="submit"
-                      variant="success"
                       className="flex-1"
                     >
                       {editingPaymentId ? 'Guardar canvis' : 'Registrar pagament'}
@@ -344,7 +342,7 @@ export function SettlementList({ group }: SettlementListProps) {
                     </div>
                   </div>
                   <div className="flex max-w-full flex-wrap items-center gap-1">
-                    <span className="mr-1 wrap-anywhere font-semibold text-emerald-600 dark:text-emerald-400">
+                    <span className="mr-1 wrap-anywhere font-semibold text-success">
                       {formatMoney(payment.amount, group.currency)}
                     </span>
                     {!group.archived && (
