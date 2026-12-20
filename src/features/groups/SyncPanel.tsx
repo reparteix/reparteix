@@ -73,6 +73,12 @@ function describeRejectReason(reason: string): string {
   return 'algunes dades no complien les comprovacions de consistència'
 }
 
+function receivedChangesLabel(report: SyncReport) {
+  const count = Object.values(report.created).reduce((sum, n) => sum + n, 0) +
+    Object.values(report.updated).reduce((sum, n) => sum + n, 0)
+  return count === 0 ? 'Al dia' : count === 1 ? '1 canvi rebut' : `${count} canvis rebuts`
+}
+
 function SyncReportDetails({ report }: { report: SyncReport }) {
   const totalCreated = report.created.groups + report.created.expenses + report.created.payments + report.created.members
   const totalUpdated = report.updated.groups + report.updated.expenses + report.updated.payments + report.updated.members
@@ -598,7 +604,11 @@ export function SyncPanel({ groupId, embedded = false, onActiveStateChange }: Sy
 
             {/* Status message */}
             <div className="space-y-3">
-              {!isWaitingForPeer && <p className="text-sm font-medium leading-snug">{sync.message}</p>}
+              {!isWaitingForPeer && <p role="status" className="text-sm font-medium leading-snug">
+                {sync.state === 'completed' && sync.report && !sync.report.conflicts.length && !sync.report.rejected.length
+                  ? receivedChangesLabel(sync.report)
+                  : sync.message}
+              </p>}
               {!isWaitingForPeer && showTransferProgress && (
                 <div className="space-y-1.5">
                   <div className="h-2 overflow-hidden rounded-full bg-muted">
@@ -676,7 +686,7 @@ export function SyncPanel({ groupId, embedded = false, onActiveStateChange }: Sy
             )}
 
             {/* Sync report */}
-            {sync.report && (
+            {sync.state === 'completed' && sync.report && (
               <div className={`rounded-lg border p-3 ${sync.report.conflicts.length > 0 || sync.report.rejected.length > 0 ? 'bg-amber-50/70 border-amber-200 dark:bg-amber-950/20 dark:border-amber-900/40' : 'bg-success/5'}`}>
                 <div className={`mb-2 flex items-center gap-2 text-sm font-medium ${sync.report.conflicts.length > 0 || sync.report.rejected.length > 0 ? 'text-amber-700 dark:text-amber-200' : 'text-success'}`}>
                   {sync.report.conflicts.length > 0 || sync.report.rejected.length > 0 ? <AlertCircle className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}

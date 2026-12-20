@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { Textarea } from '@/components/ui/textarea'
+import { settlementHapticsEnabled, setSettlementHapticsEnabled } from '@/lib/haptics'
 import { useTheme } from '@/hooks/useTheme'
 import {
   clearSyncPreferencesDraft,
@@ -62,6 +63,30 @@ function ThemePreferenceCard() {
           Tema actiu: <strong>{themeOptions.find((option) => option.value === theme)?.label}</strong>
           {theme === 'system' ? `, resolt ara com a ${resolvedTheme === 'dark' ? 'fosc' : 'clar'}` : ''}.
         </p>
+      </CardContent>
+    </Card>
+  )
+}
+
+function HapticsPreferenceCard() {
+  const [enabled, setEnabled] = useState(settlementHapticsEnabled)
+  if (typeof navigator.vibrate !== 'function') return null
+
+  return (
+    <Card>
+      <CardHeader><CardTitle className="text-base">Vibració</CardTitle></CardHeader>
+      <CardContent>
+        <label className="flex items-start gap-3 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 accent-primary"
+            checked={enabled}
+            onChange={(event) => {
+              if (setSettlementHapticsEnabled(event.target.checked)) setEnabled(event.target.checked)
+            }}
+          />
+          <span>Vibrar quan liquides l’últim pagament d’un grup</span>
+        </label>
       </CardContent>
     </Card>
   )
@@ -371,6 +396,7 @@ export function Preferences() {
       </Card>
 
       <ThemePreferenceCard />
+      <HapticsPreferenceCard />
 
       <DeviceIdentityCard identity={deviceIdentity} onIdentityChange={setDeviceIdentity} />
 

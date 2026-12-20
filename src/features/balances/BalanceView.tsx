@@ -14,6 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { formatMoney } from '@/lib/number-format'
+import { vibrateSettledGroup } from '@/lib/haptics'
 import { shareText } from '@/lib/web-share'
 import { SettlementConfetti } from './SettlementConfetti'
 
@@ -82,6 +83,7 @@ export function BalanceView({ group }: BalanceViewProps) {
         settlementHeadingRef.current?.focus({ preventScroll: true })
       }
       recordButtonRef.current = null
+      if (recording.closesGroup) vibrateSettledGroup()
       setCelebrating(recording.closesGroup && !reduceMotion)
       setRecording(null)
     }, 360)

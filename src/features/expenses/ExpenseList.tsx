@@ -160,6 +160,8 @@ export function ExpenseList({ group }: ExpenseListProps) {
   const reduceMotion = useReducedMotion()
   const [highlight, setHighlight] = useState<{ id: string; kind: 'added' | 'edited' } | null>(null)
   const [deletedId, setDeletedId] = useState<string | null>(null)
+  const [archiveIds, setArchiveIds] = useState<string[]>([])
+  const archivingRef = useRef(false)
   const [feedback, setFeedback] = useState<{ text: string; error?: boolean; visible?: boolean } | null>(null)
   const feedbackRef = useRef<HTMLDivElement>(null)
   const deletingRef = useRef(false)
@@ -251,6 +253,26 @@ export function ExpenseList({ group }: ExpenseListProps) {
       setFeedback({ text: 'No s’ha pogut eliminar la despesa. Actualitza la llista i torna-ho a provar.', error: true })
     } finally {
       deletingRef.current = false
+    }
+  }
+
+  const handleArchiveSettled = async () => {
+    if (archivingRef.current) return
+    archivingRef.current = true
+    setFeedback(null)
+    setArchiveIds(activeExpenses.filter((expense) => isExpenseArchivable(expense, balances)).map((expense) => expense.id))
+    try {
+      const count = await archiveAllSettledExpenses(group.id)
+      if (count > 0) setFeedback({
+        text: count === 1 ? '1 despesa moguda a Arxivades.' : `${count} despeses mogudes a Arxivades.`,
+        visible: true,
+      })
+      else setArchiveIds([])
+    } catch {
+      setArchiveIds([])
+      setFeedback({ text: 'No s’han pogut mostrar les despeses arxivades. Torna a obrir el grup per comprovar-ho.', error: true })
+    } finally {
+      archivingRef.current = false
     }
   }
 
@@ -594,7 +616,7 @@ export function ExpenseList({ group }: ExpenseListProps) {
               {!group.archived && !showArchived && archivableCount > 0 && (
                 <Button
                   variant="outline"
-                  onClick={() => archiveAllSettledExpenses(group.id)}
+                  onClick={handleArchiveSettled}
                   title="Arxivar totes les despeses saldades"
                 >
                   <Archive className="mr-2 h-4 w-4" />
@@ -604,7 +626,7 @@ export function ExpenseList({ group }: ExpenseListProps) {
               {archivedExpenses.length > 0 && (
                 <Button
                   variant="outline"
-                  onClick={() => setShowArchived((v) => !v)}
+                  onClick={() => { setArchiveIds([]); setShowArchived((v) => !v) }}
                   title={showArchived ? 'Mostrar actives' : 'Mostrar arxivades'}
                 >
                   {showArchived ? (
@@ -992,15 +1014,20 @@ export function ExpenseList({ group }: ExpenseListProps) {
         )
       )}
         <div className="relative grid gap-4">
-          <AnimatePresence initial={false} mode="popLayout" custom={deletedId}>
+          <AnimatePresence initial={false} mode="popLayout" custom={{ deletedId, archiveIds }}>
           {expensesByDay.map(({ date, items }) => (
             <motion.div
               key={date}
               layout={reduceMotion ? false : 'position'}
               exit="removed"
-              variants={{ removed: (id: string | null) => !reduceMotion && items.some((item) => item.id === id)
-                ? { opacity: 0, x: -12, pointerEvents: 'none' }
-                : { transition: { duration: 0 } } }}
+              variants={{ removed: (change: { deletedId: string | null; archiveIds: string[] }) => {
+                if (!reduceMotion && items.some((item) => change.archiveIds.includes(item.id))) {
+                  return { opacity: 0, scaleY: 0.65, originY: 0, pointerEvents: 'none' }
+                }
+                return !reduceMotion && items.some((item) => item.id === change.deletedId)
+                  ? { opacity: 0, x: -12, pointerEvents: 'none' }
+                  : { transition: { duration: 0 } }
+              } }}
               transition={expenseTransition}
             >
               <div className="sticky top-0 z-10 bg-background flex items-center justify-between px-1 pb-1 pt-1">
@@ -1012,7 +1039,7 @@ export function ExpenseList({ group }: ExpenseListProps) {
                 </div>
               </div>
               <div className="relative grid gap-2">
-                <AnimatePresence initial={false} mode="popLayout" custom={deletedId}>
+                <AnimatePresence initial={false} mode="popLayout" custom={{ deletedId, archiveIds }}>
                 {items.map((expense) => {
                   const splitLabel = getSplitLabel(expense)
                   const updates = expenseActivity.get(expense.id) ?? []
@@ -1023,9 +1050,14 @@ export function ExpenseList({ group }: ExpenseListProps) {
                       ref={setExpenseCardRef(expense.id)}
                       layout={reduceMotion ? false : 'position'}
                       exit="removed"
-                      variants={{ removed: (id: string | null) => !reduceMotion && id === expense.id
-                        ? { opacity: 0, x: -12, pointerEvents: 'none' }
-                        : { transition: { duration: 0 } } }}
+                      variants={{ removed: (change: { deletedId: string | null; archiveIds: string[] }) => {
+                        if (!reduceMotion && change.archiveIds.includes(expense.id)) {
+                          return { opacity: 0, scaleY: 0.65, originY: 0, pointerEvents: 'none' }
+                        }
+                        return !reduceMotion && change.deletedId === expense.id
+                          ? { opacity: 0, x: -12, pointerEvents: 'none' }
+                          : { transition: { duration: 0 } }
+                      } }}
                       transition={expenseTransition}
                       className={cn(
                         'scroll-mt-20 motion-safe:transition-colors motion-safe:duration-300',
