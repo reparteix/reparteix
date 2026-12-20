@@ -174,7 +174,15 @@ export const useStore = create<AppState>((set, get) => ({
   deletePayment: async (id: string) => {
     const payment = get().payments.find((p) => p.id === id)
     await reparteix.deletePayment(id)
-    if (payment) await get().loadGroupData(payment.groupId)
+    if (!payment) return
+    try {
+      await get().loadGroupData(payment.groupId)
+    } catch {
+      // The payment was already deleted even if refreshing the view fails.
+      if (get().currentGroupId === payment.groupId) {
+        set((state) => ({ payments: state.payments.filter((entry) => entry.id !== id) }))
+      }
+    }
   },
 
   setCurrentGroup: (groupId) => {

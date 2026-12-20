@@ -456,6 +456,27 @@ describe('payments', () => {
 
     expect(useStore.getState().payments).toHaveLength(0)
   })
+
+  it('retira el pagament eliminat si falla el refresc posterior', async () => {
+    const group = await createGroupWithMembers('Viatge', ['Anna', 'Bernat'])
+    const { addPayment, deletePayment } = useStore.getState()
+    await addPayment({
+      groupId: group.id,
+      fromId: group.members[1].id,
+      toId: group.members[0].id,
+      amount: 30,
+      date: '2024-01-20',
+    })
+    const { id } = useStore.getState().payments[0]
+    const refresh = vi.spyOn(reparteix, 'listPayments').mockRejectedValueOnce(new Error('Read failed'))
+    try {
+      await deletePayment(id)
+      expect(useStore.getState().payments).toEqual([])
+      expect(await reparteix.listPayments(group.id)).toEqual([])
+    } finally {
+      refresh.mockRestore()
+    }
+  })
 })
 
 // ─── Integration flow ─────────────────────────────────────────────────────────
