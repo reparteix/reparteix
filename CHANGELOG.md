@@ -1,3 +1,10 @@
+## [1.52.2](https://github.com/reparteix/reparteix/compare/v1.52.1...v1.52.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* recover cleanly from QR sync failures ([99dbd4f](https://github.com/reparteix/reparteix/commit/99dbd4f7b30c8e1926bb5806dbccaea92853ee4f))
+
 ## [1.52.1](https://github.com/reparteix/reparteix/compare/v1.52.0...v1.52.1) (2026-12-20)
 
 
