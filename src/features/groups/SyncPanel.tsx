@@ -381,7 +381,8 @@ export function SyncPanel({ groupId, embedded = false, onActiveStateChange }: Sy
     [group?.syncPassphrase, groupId],
   )
 
-  const [passphrase, setPassphrase] = useState(rememberedPassphrase)
+  const [passphraseInput, setPassphrase] = useState(rememberedPassphrase)
+  const passphrase = passphraseInput.trim()
   const [previousRememberedPassphrase, setPreviousRememberedPassphrase] = useState(rememberedPassphrase)
   if (rememberedPassphrase !== previousRememberedPassphrase) {
     setPreviousRememberedPassphrase(rememberedPassphrase)
@@ -520,7 +521,7 @@ export function SyncPanel({ groupId, embedded = false, onActiveStateChange }: Sy
                 <Input
                   id="sync-passphrase"
                   type={showPassphrase ? 'text' : 'password'}
-                  value={passphrase}
+                  value={passphraseInput}
                   onChange={(e) => setPassphrase(e.target.value)}
                   onBlur={() => {
                     void persistPassphrase(passphrase)
