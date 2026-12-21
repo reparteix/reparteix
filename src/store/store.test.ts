@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import 'fake-indexeddb/auto'
 import { useStore } from './index'
 import { db } from '../infra/db'
@@ -234,7 +234,7 @@ describe('expenses', () => {
     const members = group.members
 
     const { addExpense } = useStore.getState()
-    await addExpense({
+    const createdExpense = await addExpense({
       groupId: group.id,
       description: 'Sopar',
       amount: 60,
@@ -244,11 +244,50 @@ describe('expenses', () => {
     })
 
     const { expenses, groupTotals } = useStore.getState()
+    expect(createdExpense.id).toBe(expenses[0].id)
     expect(expenses).toHaveLength(1)
     expect(expenses[0].description).toBe('Sopar')
     expect(expenses[0].amount).toBe(60)
     expect(expenses[0].archived).toBe(false)
     expect(groupTotals[group.id]).toBe(60)
+  })
+
+  it('loadGroupData ordena les despeses del mateix dia per hora de creació descendent', async () => {
+    const group = await createGroupWithMembers('Viatge', ['Anna', 'Bernat'])
+    const members = group.members
+    const baseExpense = {
+      groupId: group.id,
+      amount: 10,
+      payerId: members[0].id,
+      splitAmong: members.map((m) => m.id),
+      date: '2024-01-15',
+      archived: false,
+      deleted: false,
+    }
+
+    await db.expenses.bulkAdd([
+      {
+        ...baseExpense,
+        id: 'expense-older',
+        description: 'Primera',
+        createdAt: '2024-01-15T09:00:00.000Z',
+        updatedAt: '2024-01-15T09:00:00.000Z',
+      },
+      {
+        ...baseExpense,
+        id: 'expense-newer',
+        description: 'Segona',
+        createdAt: '2024-01-15T10:00:00.000Z',
+        updatedAt: '2024-01-15T10:00:00.000Z',
+      },
+    ])
+
+    await useStore.getState().loadGroupData(group.id)
+
+    expect(useStore.getState().expenses.map((expense) => expense.id)).toEqual([
+      'expense-newer',
+      'expense-older',
+    ])
   })
 
   it("updateExpense actualitza les dades de la despesa a l'estat", async () => {
@@ -317,6 +356,27 @@ describe('expenses', () => {
 
 // ─── Payments ─────────────────────────────────────────────────────────────────
 
+it('retorna la despesa desada si fallen les lectures posteriors', async () => {
+  const group = await createGroupWithMembers('Viatge', ['Anna', 'Bernat'])
+  const refresh = vi.spyOn(reparteix, 'listPayments').mockRejectedValueOnce(new Error('Read failed'))
+  const groups = vi.spyOn(reparteix, 'listGroups').mockRejectedValueOnce(new Error('Read failed'))
+  try {
+    const saved = await useStore.getState().addExpense({
+      groupId: group.id,
+      description: 'Sopar',
+      amount: 60,
+      payerId: group.members[0].id,
+      splitAmong: group.members.map((m) => m.id),
+      date: '2024-01-15',
+    })
+    expect(await db.expenses.toArray()).toEqual([saved])
+    expect(useStore.getState().expenses).toEqual([saved])
+  } finally {
+    refresh.mockRestore()
+    groups.mockRestore()
+  }
+})
+
 describe('payments', () => {
   it("addPayment afegeix un pagament visible a l'estat", async () => {
     const group = await createGroupWithMembers('Viatge', ['Anna', 'Bernat'])
@@ -336,6 +396,27 @@ describe('payments', () => {
     expect(payments[0].amount).toBe(30)
     expect(payments[0].fromId).toBe(members[1].id)
     expect(payments[0].toId).toBe(members[0].id)
+  })
+
+  it('manté el pagament desat si falla el refresc posterior', async () => {
+    const group = await createGroupWithMembers('Viatge', ['Anna', 'Bernat'])
+    const refresh = vi.spyOn(reparteix, 'listPayments').mockRejectedValueOnce(new Error('Read failed'))
+    try {
+      await useStore.getState().addPayment({
+        groupId: group.id,
+        fromId: group.members[1].id,
+        toId: group.members[0].id,
+        amount: 30,
+        date: '2024-01-20',
+      })
+
+      expect(refresh).toHaveBeenCalledWith(group.id)
+      const saved = await reparteix.listPayments(group.id)
+      expect(saved).toHaveLength(1)
+      expect(useStore.getState().payments).toEqual(saved)
+    } finally {
+      refresh.mockRestore()
+    }
   })
 
   it("updatePayment actualitza el pagament a l'estat", async () => {
@@ -374,6 +455,27 @@ describe('payments', () => {
     await deletePayment(paymentId)
 
     expect(useStore.getState().payments).toHaveLength(0)
+  })
+
+  it('retira el pagament eliminat si falla el refresc posterior', async () => {
+    const group = await createGroupWithMembers('Viatge', ['Anna', 'Bernat'])
+    const { addPayment, deletePayment } = useStore.getState()
+    await addPayment({
+      groupId: group.id,
+      fromId: group.members[1].id,
+      toId: group.members[0].id,
+      amount: 30,
+      date: '2024-01-20',
+    })
+    const { id } = useStore.getState().payments[0]
+    const refresh = vi.spyOn(reparteix, 'listPayments').mockRejectedValueOnce(new Error('Read failed'))
+    try {
+      await deletePayment(id)
+      expect(useStore.getState().payments).toEqual([])
+      expect(await reparteix.listPayments(group.id)).toEqual([])
+    } finally {
+      refresh.mockRestore()
+    }
   })
 })
 

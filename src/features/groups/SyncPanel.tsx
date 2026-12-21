@@ -73,6 +73,12 @@ function describeRejectReason(reason: string): string {
   return 'algunes dades no complien les comprovacions de consistència'
 }
 
+function receivedChangesLabel(report: SyncReport) {
+  const count = Object.values(report.created).reduce((sum, n) => sum + n, 0) +
+    Object.values(report.updated).reduce((sum, n) => sum + n, 0)
+  return count === 0 ? 'Al dia' : count === 1 ? '1 canvi rebut' : `${count} canvis rebuts`
+}
+
 function SyncReportDetails({ report }: { report: SyncReport }) {
   const totalCreated = report.created.groups + report.created.expenses + report.created.payments + report.created.members
   const totalUpdated = report.updated.groups + report.updated.expenses + report.updated.payments + report.updated.members
@@ -188,9 +194,9 @@ function StateIcon({ state }: { state: string }) {
     case 'initializing':
     case 'connecting':
     case 'syncing':
-      return <Loader2 className="h-5 w-5 text-primary animate-spin" />
+      return <Loader2 className="h-5 w-5 text-primary motion-safe:animate-spin" />
     case 'waiting-for-peer':
-      return <RefreshCw className="h-5 w-5 text-primary animate-spin" />
+      return <RefreshCw className="h-5 w-5 text-primary motion-safe:animate-spin" />
     case 'completed':
       return <CheckCircle2 className="h-5 w-5 text-success" />
     case 'error':
@@ -375,7 +381,13 @@ export function SyncPanel({ groupId, embedded = false, onActiveStateChange }: Sy
     [group?.syncPassphrase, groupId],
   )
 
-  const [passphrase, setPassphrase] = useState(rememberedPassphrase)
+  const [passphraseInput, setPassphrase] = useState(rememberedPassphrase)
+  const passphrase = passphraseInput.trim()
+  const [previousRememberedPassphrase, setPreviousRememberedPassphrase] = useState(rememberedPassphrase)
+  if (rememberedPassphrase !== previousRememberedPassphrase) {
+    setPreviousRememberedPassphrase(rememberedPassphrase)
+    setPassphrase(rememberedPassphrase)
+  }
   const [showPassphrase, setShowPassphrase] = useState(false)
   const [mode, setMode] = useState<'idle' | 'host' | 'join'>('idle')
   const [sharedLinkStatus, setSharedLinkStatus] = useState<'idle' | 'shared' | 'copied'>('idle')
@@ -396,26 +408,26 @@ export function SyncPanel({ groupId, embedded = false, onActiveStateChange }: Sy
   const isEmbeddedWaiting = embedded && isWaitingForPeer
   const hideSetupWhileWaiting = isWaitingForPeer
   const syncUrl = canStart ? buildSyncUrl(groupId, passphrase) : ''
-  const [qrMarkup, setQrMarkup] = useState('')
-
-  useEffect(() => {
-    setPassphrase(rememberedPassphrase)
-  }, [rememberedPassphrase])
+  const transferProgressPercent = sync.transferTotalChunks > 0
+    ? Math.max(0, Math.min(100, (sync.transferCompletedChunks / sync.transferTotalChunks) * 100))
+    : 0
+  const showTransferProgress = sync.transferDirection !== null && sync.transferTotalChunks > 0
+  const [qrResult, setQrResult] = useState({ url: '', markup: '' })
+  const qrMarkup = qrResult.url === syncUrl ? qrResult.markup : ''
 
   useEffect(() => {
     let cancelled = false
 
     if (!syncUrl) {
-      setQrMarkup('')
       return
     }
 
     createQrSvg(syncUrl, 184)
       .then((svg) => {
-        if (!cancelled) setQrMarkup(svg)
+        if (!cancelled) setQrResult({ url: syncUrl, markup: svg })
       })
       .catch(() => {
-        if (!cancelled) setQrMarkup('')
+        if (!cancelled) setQrResult({ url: syncUrl, markup: '' })
       })
 
     return () => {
@@ -509,7 +521,7 @@ export function SyncPanel({ groupId, embedded = false, onActiveStateChange }: Sy
                 <Input
                   id="sync-passphrase"
                   type={showPassphrase ? 'text' : 'password'}
-                  value={passphrase}
+                  value={passphraseInput}
                   onChange={(e) => setPassphrase(e.target.value)}
                   onBlur={() => {
                     void persistPassphrase(passphrase)
@@ -593,7 +605,25 @@ export function SyncPanel({ groupId, embedded = false, onActiveStateChange }: Sy
 
             {/* Status message */}
             <div className="space-y-3">
-              {!isWaitingForPeer && <p className="text-sm font-medium leading-snug">{sync.message}</p>}
+              {!isWaitingForPeer && <p role="status" className="text-sm font-medium leading-snug">
+                {sync.state === 'completed' && sync.report && !sync.report.conflicts.length && !sync.report.rejected.length
+                  ? receivedChangesLabel(sync.report)
+                  : sync.message}
+              </p>}
+              {!isWaitingForPeer && showTransferProgress && (
+                <div className="space-y-1.5">
+                  <div className="h-2 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full rounded-full bg-primary motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-out"
+                      style={{ width: `${transferProgressPercent}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span>{sync.transferDirection === 'sending' ? 'Enviant dades' : 'Rebent dades'}</span>
+                    <span>{Math.round(transferProgressPercent)}%</span>
+                  </div>
+                </div>
+              )}
               {!isWaitingForPeer && <SyncStepList state={sync.state} compact={embedded} />}
               {sync.error && (
                 <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
@@ -608,7 +638,7 @@ export function SyncPanel({ groupId, embedded = false, onActiveStateChange }: Sy
               )}
               {isWaitingForPeer && !isEmbeddedWaiting && (
                 <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-                  <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                  <Loader2 className="h-4 w-4 motion-safe:animate-spin text-primary" />
                   <p>Esperant que l’altre dispositiu entri…</p>
                 </div>
               )}
@@ -636,7 +666,7 @@ export function SyncPanel({ groupId, embedded = false, onActiveStateChange }: Sy
             {mode === 'host' && sync.state === 'waiting-for-peer' && (
               <div className="space-y-3">
                 <div className="flex items-center justify-center gap-2 text-sm text-primary">
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 motion-safe:animate-spin" />
                   <span className="font-medium">Esperant connexió de l’altre dispositiu…</span>
                 </div>
                 <HandoffCard
@@ -657,9 +687,9 @@ export function SyncPanel({ groupId, embedded = false, onActiveStateChange }: Sy
             )}
 
             {/* Sync report */}
-            {sync.report && (
-              <div className={`rounded-lg border p-3 ${sync.report.conflicts.length > 0 || sync.report.rejected.length > 0 ? 'bg-amber-50/70 border-amber-200 dark:bg-amber-950/20 dark:border-amber-900/40' : 'bg-success/5'}`}>
-                <div className={`mb-2 flex items-center gap-2 text-sm font-medium ${sync.report.conflicts.length > 0 || sync.report.rejected.length > 0 ? 'text-amber-700 dark:text-amber-200' : 'text-success'}`}>
+            {sync.state === 'completed' && sync.report && (
+              <div className={`rounded-lg border p-3 ${sync.report.conflicts.length > 0 || sync.report.rejected.length > 0 ? 'border-warning-border bg-warning-surface' : 'bg-success/5'}`}>
+                <div className={`mb-2 flex items-center gap-2 text-sm font-medium ${sync.report.conflicts.length > 0 || sync.report.rejected.length > 0 ? 'text-warning' : 'text-success'}`}>
                   {sync.report.conflicts.length > 0 || sync.report.rejected.length > 0 ? <AlertCircle className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
                   {sync.report.conflicts.length > 0
                     ? 'Sincronització completada amb revisió recomanada'

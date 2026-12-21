@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Plus, Trash2, Camera, ImagePlus, X, Archive, ArchiveRestore, Pencil, Sparkles, Users, ArrowRight, Paperclip, MoreHorizontal, Copy } from 'lucide-react'
 import type { Group, Expense, ActivityEntry } from '../../domain/entities'
 import { computeExpenseShares, calculateBalances, isExpenseArchivable } from '../../domain/services/balances'
@@ -134,6 +135,9 @@ interface ViewingReceiptState {
   payerName: string
 }
 
+const MotionExpenseCard = motion.create(Card)
+const expenseTransition = { duration: 0.18, ease: [0.16, 1, 0.3, 1] } as const
+
 export function ExpenseList({ group }: ExpenseListProps) {
   const { expenses, payments, addExpense, updateExpense, deleteExpense, archiveAllSettledExpenses, unarchiveExpense } = useStore()
   const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null)
@@ -153,10 +157,20 @@ export function ExpenseList({ group }: ExpenseListProps) {
   const [activityEntries, setActivityEntries] = useState<ActivityEntry[]>([])
   const [openExpenseMenuId, setOpenExpenseMenuId] = useState<string | null>(null)
   const [deleteExpenseId, setDeleteExpenseId] = useState<string | null>(null)
+  const reduceMotion = useReducedMotion()
+  const [highlight, setHighlight] = useState<{ id: string; kind: 'added' | 'edited' } | null>(null)
+  const [deletedId, setDeletedId] = useState<string | null>(null)
+  const [archiveIds, setArchiveIds] = useState<string[]>([])
+  const archivingRef = useRef(false)
+  const [feedback, setFeedback] = useState<{ text: string; error?: boolean; visible?: boolean } | null>(null)
+  const feedbackRef = useRef<HTMLDivElement>(null)
+  const deletingRef = useRef(false)
+  const restoreDeleteFocusRef = useRef(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const cameraInputRef = useRef<HTMLInputElement>(null)
   const modalRef = useRef<HTMLDivElement>(null)
   const receiptLoadRequestRef = useRef(0)
+  const expenseCardRefs = useRef(new Map<string, HTMLDivElement>())
 
   useEffect(() => {
     return () => {
@@ -199,6 +213,69 @@ export function ExpenseList({ group }: ExpenseListProps) {
     return () => document.removeEventListener('click', handleDocumentClick)
   }, [])
 
+  useEffect(() => {
+    if (!highlight) return
+
+    let animation: Animation | undefined
+    const frameId = window.requestAnimationFrame(() => {
+      const row = expenseCardRefs.current.get(highlight.id)
+      row?.scrollIntoView({
+        behavior: reduceMotion ? 'instant' : 'smooth',
+        block: 'nearest',
+      })
+      if (!reduceMotion && highlight.kind === 'added') {
+        animation = row?.animate(
+          [{ opacity: 0.55, transform: 'translateY(-8px)' }, { opacity: 1, transform: 'translateY(0)' }],
+          { duration: 220, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
+        )
+      }
+    })
+    const timeoutId = window.setTimeout(() => setHighlight(null), 4200)
+
+    return () => {
+      animation?.cancel()
+      window.cancelAnimationFrame(frameId)
+      window.clearTimeout(timeoutId)
+    }
+  }, [highlight, reduceMotion])
+
+  const handleDeleteExpense = async (expense: Expense) => {
+    if (deletingRef.current) return
+    deletingRef.current = true
+    restoreDeleteFocusRef.current = true
+    setFeedback(null)
+    setDeletedId(expense.id)
+    try {
+      await deleteExpense(expense.id)
+      setFeedback({ text: `«${expense.description}» eliminada.`, visible: true })
+    } catch {
+      setDeletedId(null)
+      setFeedback({ text: 'No s’ha pogut eliminar la despesa. Actualitza la llista i torna-ho a provar.', error: true })
+    } finally {
+      deletingRef.current = false
+    }
+  }
+
+  const handleArchiveSettled = async () => {
+    if (archivingRef.current) return
+    archivingRef.current = true
+    setFeedback(null)
+    setArchiveIds(activeExpenses.filter((expense) => isExpenseArchivable(expense, balances)).map((expense) => expense.id))
+    try {
+      const count = await archiveAllSettledExpenses(group.id)
+      if (count > 0) setFeedback({
+        text: count === 1 ? '1 despesa moguda a Arxivades.' : `${count} despeses mogudes a Arxivades.`,
+        visible: true,
+      })
+      else setArchiveIds([])
+    } catch {
+      setArchiveIds([])
+      setFeedback({ text: 'No s’han pogut mostrar les despeses arxivades. Torna a obrir el grup per comprovar-ho.', error: true })
+    } finally {
+      archivingRef.current = false
+    }
+  }
+
   const resetForm = () => {
     receiptLoadRequestRef.current += 1
     setEditingExpenseId(null)
@@ -213,6 +290,14 @@ export function ExpenseList({ group }: ExpenseListProps) {
     setReceiptImage(null)
     setReceiptError(null)
     setShowForm(false)
+  }
+
+  const setExpenseCardRef = (expenseId: string) => (node: HTMLDivElement | null) => {
+    if (node) {
+      expenseCardRefs.current.set(expenseId, node)
+    } else {
+      expenseCardRefs.current.delete(expenseId)
+    }
   }
 
   const buildCurrentSplitFields = () => ({
@@ -296,16 +381,26 @@ export function ExpenseList({ group }: ExpenseListProps) {
       deleted: false,
     } as Expense)
 
-    if (editingExpenseId) {
-      const existing = expenses.find((expense) => expense.id === editingExpenseId)
-      if (!existing) return
-      await updateExpense({
-        ...existing,
-        ...baseExpense,
-        computedShares,
-      })
-    } else {
-      await addExpense({ ...baseExpense, computedShares })
+    try {
+      if (editingExpenseId) {
+        const existing = expenses.find((expense) => expense.id === editingExpenseId)
+        if (!existing) return
+        await updateExpense({
+          ...existing,
+          ...baseExpense,
+          computedShares,
+        })
+        setHighlight({ id: existing.id, kind: 'edited' })
+        setFeedback({ text: `«${baseExpense.description}» actualitzada.` })
+      } else {
+        const newExpense = await addExpense({ ...baseExpense, computedShares })
+        setShowArchived(false)
+        setHighlight({ id: newExpense.id, kind: 'added' })
+        setFeedback({ text: `«${newExpense.description}» afegida.` })
+      }
+    } catch {
+      setFeedback({ text: 'No s’ha pogut desar la despesa. Actualitza la llista i torna-ho a provar.', error: true })
+      return
     }
 
     resetForm()
@@ -464,7 +559,12 @@ export function ExpenseList({ group }: ExpenseListProps) {
   return (
     <div>
       <AlertDialog open={deleteExpenseId !== null} onOpenChange={(open) => !open && setDeleteExpenseId(null)}>
-        <AlertDialogContent>
+        <AlertDialogContent onCloseAutoFocus={(event) => {
+          if (!restoreDeleteFocusRef.current) return
+          restoreDeleteFocusRef.current = false
+          event.preventDefault()
+          feedbackRef.current?.focus({ preventScroll: true })
+        }}>
           <AlertDialogHeader>
             <AlertDialogTitle>Eliminar despesa</AlertDialogTitle>
             <AlertDialogDescription>
@@ -476,10 +576,8 @@ export function ExpenseList({ group }: ExpenseListProps) {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel·lar</AlertDialogCancel>
             <AlertDialogAction
-              onClick={async () => {
-                if (!deleteExpenseId) return
-                await deleteExpense(deleteExpenseId)
-                setDeleteExpenseId(null)
+              onClick={() => {
+                if (expensePendingDeletion) void handleDeleteExpense(expensePendingDeletion)
               }}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
@@ -518,7 +616,7 @@ export function ExpenseList({ group }: ExpenseListProps) {
               {!group.archived && !showArchived && archivableCount > 0 && (
                 <Button
                   variant="outline"
-                  onClick={() => archiveAllSettledExpenses(group.id)}
+                  onClick={handleArchiveSettled}
                   title="Arxivar totes les despeses saldades"
                 >
                   <Archive className="mr-2 h-4 w-4" />
@@ -528,7 +626,7 @@ export function ExpenseList({ group }: ExpenseListProps) {
               {archivedExpenses.length > 0 && (
                 <Button
                   variant="outline"
-                  onClick={() => setShowArchived((v) => !v)}
+                  onClick={() => { setArchiveIds([]); setShowArchived((v) => !v) }}
                   title={showArchived ? 'Mostrar actives' : 'Mostrar arxivades'}
                 >
                   {showArchived ? (
@@ -552,31 +650,37 @@ export function ExpenseList({ group }: ExpenseListProps) {
               </CardHeader>
               <CardContent>
                 <form onSubmit={handleSubmit} className="space-y-3">
-                  <div>
+                  <div className="space-y-1">
+                    <Label htmlFor="expense-description">Descripció</Label>
                     <Input
+                      id="expense-description"
                       type="text"
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
-                      placeholder="Descripció (p.ex. Sopar)"
+                      placeholder="P. ex. Sopar"
                       required
                     />
                   </div>
                   <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_180px]">
-                    <div className="flex gap-2">
-                      <Input
-                        type="text"
-                        inputMode="decimal"
-                        value={amount}
-                        onChange={(e) => setAmount(e.target.value)}
-                        placeholder="Import"
-                        step="0.01"
-                        min="0.01"
-                        className="flex-1"
-                        required
-                      />
-                      <span className="flex items-center text-muted-foreground">
-                        {group.currency}
-                      </span>
+                    <div className="space-y-1">
+                      <Label htmlFor="expense-amount">Import ({group.currency})</Label>
+                      <div className="flex gap-2">
+                        <Input
+                          id="expense-amount"
+                          type="text"
+                          inputMode="decimal"
+                          value={amount}
+                          onChange={(e) => setAmount(e.target.value)}
+                          placeholder="0,00"
+                          step="0.01"
+                          min="0.01"
+                          className="flex-1"
+                          required
+                        />
+                        <span className="flex items-center text-muted-foreground">
+                          {group.currency}
+                        </span>
+                      </div>
                     </div>
                     <div className="space-y-1">
                       <Label htmlFor="expense-date">Data</Label>
@@ -591,9 +695,9 @@ export function ExpenseList({ group }: ExpenseListProps) {
                     </div>
                   </div>
                   <div className="space-y-1">
-                    <Label>Qui ha pagat?</Label>
+                    <Label htmlFor="expense-payer">Qui ha pagat?</Label>
                     <Select value={payerId} onValueChange={setPayerId}>
-                      <SelectTrigger className="w-full">
+                      <SelectTrigger id="expense-payer" className="w-full">
                         <SelectValue placeholder="Selecciona..." />
                       </SelectTrigger>
                       <SelectContent>
@@ -737,18 +841,27 @@ export function ExpenseList({ group }: ExpenseListProps) {
                   )}
                   {previewShares && splitAmong.length > 0 && (
                     <div className="space-y-1">
-                      <Label className="text-sm text-muted-foreground">
-                        Preview del repartiment
-                      </Label>
+                      <p className="text-sm font-medium">Repartiment per persona</p>
                       <div className="rounded-md border p-2 space-y-1 bg-muted/30">
                         {splitAmong.map((id) => {
                           const share = previewShares[id] ?? 0
                           return (
-                            <div key={id} className="flex justify-between text-sm">
-                              <span>{getMemberName(id)}</span>
-                              <span className="font-medium tabular-nums">
-                                {formatMoney(share, group.currency)}
-                              </span>
+                            <div key={id} className="space-y-1 py-1">
+                              <div className="flex justify-between gap-2 text-sm">
+                                <span>{getMemberName(id)}</span>
+                                <span className="shrink-0 font-medium tabular-nums">
+                                  {formatMoney(share, group.currency)}
+                                </span>
+                              </div>
+                              <div aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-muted">
+                                <div
+                                  className="h-full origin-left rounded-full motion-safe:transition-transform motion-safe:duration-200"
+                                  style={{
+                                    backgroundColor: getMemberColor(id),
+                                    transform: `scaleX(${Math.min(1, Math.max(0, share / numAmountPreview))})`,
+                                  }}
+                                />
+                              </div>
                             </div>
                           )
                         })}
@@ -846,7 +959,13 @@ export function ExpenseList({ group }: ExpenseListProps) {
         </>
       )}
 
-      {visibleExpenses.length === 0 ? (
+      <div ref={feedbackRef} tabIndex={-1} aria-label="Estat de les despeses">
+        <p role="status" className={feedback?.visible && !feedback.error
+          ? 'mt-3 rounded-md bg-muted px-3 py-2 text-sm text-foreground'
+          : 'sr-only'}>{feedback && !feedback.error ? feedback.text : ''}</p>
+        {feedback?.error && <p role="alert" className="my-3 text-sm text-destructive">{feedback.text}</p>}
+      </div>
+      {visibleExpenses.length === 0 && (
         showArchived ? (
           <p className="text-muted-foreground text-center py-4">
             No hi ha despeses arxivades.
@@ -899,10 +1018,24 @@ export function ExpenseList({ group }: ExpenseListProps) {
             </CardContent>
           </Card>
         )
-      ) : (
-        <div className="space-y-4">
+      )}
+        <div className="relative grid gap-4">
+          <AnimatePresence initial={false} mode="popLayout" custom={{ deletedId, archiveIds }}>
           {expensesByDay.map(({ date, items }) => (
-            <div key={date}>
+            <motion.div
+              key={date}
+              layout={reduceMotion ? false : 'position'}
+              exit="removed"
+              variants={{ removed: (change: { deletedId: string | null; archiveIds: string[] }) => {
+                if (!reduceMotion && items.some((item) => change.archiveIds.includes(item.id))) {
+                  return { opacity: 0, scaleY: 0.65, originY: 0, pointerEvents: 'none' }
+                }
+                return !reduceMotion && items.some((item) => item.id === change.deletedId)
+                  ? { opacity: 0, x: -12, pointerEvents: 'none' }
+                  : { transition: { duration: 0 } }
+              } }}
+              transition={expenseTransition}
+            >
               <div className="sticky top-0 z-10 bg-background flex items-center justify-between px-1 pb-1 pt-1">
                 <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground capitalize">
                   {formatDate(date)}
@@ -911,17 +1044,40 @@ export function ExpenseList({ group }: ExpenseListProps) {
                   {formatMoney(items.reduce((s, e) => s + e.amount, 0), group.currency)}
                 </div>
               </div>
-              <div className="space-y-2">
+              <div className="relative grid gap-2">
+                <AnimatePresence initial={false} mode="popLayout" custom={{ deletedId, archiveIds }}>
                 {items.map((expense) => {
                   const splitLabel = getSplitLabel(expense)
                   const updates = expenseActivity.get(expense.id) ?? []
                   const isEdited = updates.length > 0
                   return (
-                    <Card key={expense.id} className={cn(showArchived && 'opacity-75')}>
+                    <MotionExpenseCard
+                      key={expense.id}
+                      ref={setExpenseCardRef(expense.id)}
+                      layout={reduceMotion ? false : 'position'}
+                      exit="removed"
+                      variants={{ removed: (change: { deletedId: string | null; archiveIds: string[] }) => {
+                        if (!reduceMotion && change.archiveIds.includes(expense.id)) {
+                          return { opacity: 0, scaleY: 0.65, originY: 0, pointerEvents: 'none' }
+                        }
+                        return !reduceMotion && change.deletedId === expense.id
+                          ? { opacity: 0, x: -12, pointerEvents: 'none' }
+                          : { transition: { duration: 0 } }
+                      } }}
+                      transition={expenseTransition}
+                      className={cn(
+                        'scroll-mt-20 motion-safe:transition-colors motion-safe:duration-300',
+                        showArchived && 'opacity-75',
+                        highlight?.id === expense.id && 'border-success bg-success/10 shadow-sm',
+                      )}
+                    >
                       <CardContent className="flex items-center justify-between p-3">
                         <div className="flex-1 space-y-1">
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <div className="font-medium">{expense.description}</div>
+                            {highlight?.id === expense.id && (
+                              <Badge className="bg-success text-success-foreground">{highlight.kind === 'added' ? 'Afegida ara' : 'Editada ara'}</Badge>
+                            )}
                             {isEdited && (
                               <ItemActivityDialog
                                 group={group}
@@ -1050,12 +1206,14 @@ export function ExpenseList({ group }: ExpenseListProps) {
                           </div>
                         </div>
                       </CardContent>
-                    </Card>
+                    </MotionExpenseCard>
                   )
                 })}
+                </AnimatePresence>
               </div>
-            </div>
+            </motion.div>
           ))}
+          </AnimatePresence>
           {visibleExpenses.length > 0 && (
             <div className="flex items-center justify-between px-3 pt-1 text-sm font-medium text-muted-foreground">
               <span>Total ({visibleExpenses.length} despeses)</span>
@@ -1065,7 +1223,6 @@ export function ExpenseList({ group }: ExpenseListProps) {
             </div>
           )}
         </div>
-      )}
 
       {viewingReceipt && (
         <div

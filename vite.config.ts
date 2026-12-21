@@ -3,7 +3,7 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
-import pkg from './package.json'
+import pkg from './package.json' with { type: 'json' }
 
 const basePath = process.env.VITE_BASE_PATH || '/'
 
@@ -22,7 +22,7 @@ export default defineConfig({
         name: 'Reparteix',
         short_name: 'Reparteix',
         description: 'Aplicació de repartiment de despeses — local-first i 100% offline',
-        theme_color: '#863bff',
+        theme_color: '#ffffff',
         background_color: '#ffffff',
         display: 'standalone',
         lang: 'ca',
@@ -93,7 +93,7 @@ export default defineConfig({
   base: basePath,
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
+      '@': path.resolve(import.meta.dirname, './src'),
     },
   },
   test: {

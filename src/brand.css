@@ -1,0 +1,9 @@
+/* Reparteix brand primitives. Keep identical in app/src/brand.css and landing/assets/brand.css. */
+:root {
+  --brand: #383390;
+  --brand-strong: #28236d;
+  --brand-deep: #19163f;
+  --brand-wash: #efedff;
+  --brand-light: #c3bbff;
+  --brand-light-hover: #d9d5ff;
+}

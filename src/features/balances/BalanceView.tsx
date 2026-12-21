@@ -1,6 +1,8 @@
-import { useMemo, useState } from 'react'
-import { ArrowRight, Check, Share2, Sparkles, Wallet, CircleAlert } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowRight, Check, Share2, Wallet, CircleAlert } from 'lucide-react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import type { Group } from '../../domain/entities'
+import type { Settlement } from '../../domain/services/balances'
 import { useStore } from '../../store'
 import {
   calculateBalances,
@@ -12,16 +14,36 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { formatMoney } from '@/lib/number-format'
+import { vibrateSettledGroup } from '@/lib/haptics'
 import { shareText } from '@/lib/web-share'
+import { SettlementConfetti } from './SettlementConfetti'
 
 interface BalanceViewProps {
   group: Group
 }
 
+const MotionCard = motion.create(Card)
+
+function getSettlementKey({ fromId, toId, amount }: Settlement) {
+  return `${fromId}:${toId}:${amount.toFixed(2)}`
+}
+
+type Recording = {
+  settlement: Settlement
+  index: number
+  phase: 'saving' | 'recorded'
+  closesGroup: boolean
+}
+
 export function BalanceView({ group }: BalanceViewProps) {
-  const { expenses, payments, addPayment } = useStore()
-  const [recordedSettlementKey, setRecordedSettlementKey] = useState<string | null>(null)
+  const { expenses, payments, addPayment, paymentBalanceChange } = useStore()
+  const reduceMotion = useReducedMotion()
+  const [recording, setRecording] = useState<Recording | null>(null)
+  const [paymentFeedback, setPaymentFeedback] = useState<'recorded' | 'balanced' | 'error' | null>(null)
+  const [celebrating, setCelebrating] = useState(false)
   const [sharedSettlementKey, setSharedSettlementKey] = useState<string | null>(null)
+  const recordButtonRef = useRef<HTMLButtonElement | null>(null)
+  const settlementHeadingRef = useRef<HTMLHeadingElement>(null)
 
   const activeMembers = group.members.filter((m) => !m.deleted)
   const memberIds = activeMembers.map((m) => m.id)
@@ -46,19 +68,64 @@ export function BalanceView({ group }: BalanceViewProps) {
 
   const peopleToReceive = new Set(netting.minimized.map((settlement) => settlement.toId)).size
 
-  const getSettlementKey = (fromId: string, toId: string, amount: number) => `${fromId}:${toId}:${amount.toFixed(2)}`
+  // Keep the paid row in place long enough to show confirmation, even when
+  // the store drops it from the suggestions before addPayment resolves.
+  const recordingKey = recording && getSettlementKey(recording.settlement)
+  const displayedSettlements = [...netting.minimized]
+  if (recording && !displayedSettlements.some((s) => getSettlementKey(s) === recordingKey)) {
+    displayedSettlements.splice(recording.index, 0, recording.settlement)
+  }
 
-  const handleRecordPayment = async (fromId: string, toId: string, amount: number) => {
-    const settlementKey = getSettlementKey(fromId, toId, amount)
-    await addPayment({
-      groupId: group.id,
-      fromId,
-      toId,
-      amount,
-      date: new Date().toISOString().split('T')[0],
-    })
-    setRecordedSettlementKey(settlementKey)
-    setTimeout(() => setRecordedSettlementKey(null), 1500)
+  useEffect(() => {
+    if (recording?.phase !== 'recorded') return
+    const timer = window.setTimeout(() => {
+      if (document.activeElement === recordButtonRef.current) {
+        settlementHeadingRef.current?.focus({ preventScroll: true })
+      }
+      recordButtonRef.current = null
+      if (recording.closesGroup) vibrateSettledGroup()
+      setCelebrating(recording.closesGroup && !reduceMotion)
+      setRecording(null)
+    }, 360)
+    return () => window.clearTimeout(timer)
+  }, [recording, reduceMotion])
+
+  useEffect(() => {
+    if (!celebrating) return
+    const timer = window.setTimeout(() => setCelebrating(false), 560)
+    return () => window.clearTimeout(timer)
+  }, [celebrating])
+
+  const handleRecordPayment = async (settlement: Settlement, button: HTMLButtonElement) => {
+    if (recordButtonRef.current) return
+    const current = useStore.getState()
+    if (current.currentGroupId !== group.id) return
+    const pending = calculateNetting(calculateBalances(memberIds, current.expenses, current.payments)).minimized
+    const index = pending.findIndex((s) => getSettlementKey(s) === getSettlementKey(settlement))
+    if (index < 0) return
+
+    recordButtonRef.current = button
+    setPaymentFeedback(null)
+    setCelebrating(false)
+    setRecording({ settlement, index, phase: 'saving', closesGroup: false })
+    try {
+      await addPayment({
+        groupId: group.id,
+        ...settlement,
+        date: new Date().toISOString().split('T')[0],
+      })
+    } catch {
+      recordButtonRef.current = null
+      setRecording(null)
+      setPaymentFeedback('error')
+      return
+    }
+
+    const saved = useStore.getState()
+    const closesGroup = pending.length === 1 && saved.currentGroupId === group.id &&
+      calculateNetting(calculateBalances(memberIds, saved.expenses, saved.payments)).minimized.length === 0
+    setRecording({ settlement, index, phase: 'recorded', closesGroup })
+    setPaymentFeedback(closesGroup ? 'balanced' : 'recorded')
   }
 
   const buildShareMessage = (fromId: string, toId: string, amount: number) => {
@@ -93,7 +160,7 @@ export function BalanceView({ group }: BalanceViewProps) {
       text: buildShareMessage(fromId, toId, amount),
     })
     if (result.method === 'cancelled') return
-    setSharedSettlementKey(getSettlementKey(fromId, toId, amount))
+    setSharedSettlementKey(getSettlementKey({ fromId, toId, amount }))
     setTimeout(() => setSharedSettlementKey(null), 2000)
   }
 
@@ -107,12 +174,12 @@ export function BalanceView({ group }: BalanceViewProps) {
   return (
     <div>
       {/* Summary */}
-      <Card className="mb-6 border-indigo-100 dark:border-indigo-900 bg-indigo-50 dark:bg-indigo-950">
+      <Card className="mb-6 border-brand-subtle-border bg-brand-subtle">
         <CardHeader className="pb-2">
-          <CardDescription className="text-indigo-600 dark:text-indigo-400 font-medium">
+          <CardDescription className="text-brand-subtle-foreground font-medium">
             Total despeses
           </CardDescription>
-          <CardTitle className="text-2xl text-indigo-800 dark:text-indigo-200">
+          <CardTitle className="text-2xl text-brand-subtle-foreground">
             {formatMoney(totalExpenses, group.currency)}
           </CardTitle>
         </CardHeader>
@@ -127,21 +194,27 @@ export function BalanceView({ group }: BalanceViewProps) {
           {balances.map((balance) => {
             const member = activeMembers.find((m) => m.id === balance.memberId)
             if (!member) return null
+            const updated = paymentBalanceChange?.groupId === group.id &&
+              paymentBalanceChange.memberIds.includes(balance.memberId)
             return (
-              <Card key={balance.memberId}>
+              <Card key={balance.memberId} className={cn(
+                'motion-safe:transition-colors motion-safe:duration-300',
+                updated && 'border-primary/40 bg-primary/10',
+              )}>
                 <CardContent className="flex items-center justify-between p-3">
-                  <div className="flex items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <span
                       className="w-3 h-3 rounded-full"
                       style={{ backgroundColor: member.color }}
                     />
                     <span className="font-medium">{member.name}</span>
+                    {updated && <Badge variant="secondary">Actualitzat</Badge>}
                   </div>
                   <span
                     className={cn(
-                      'font-semibold',
-                      balance.total > 0 && 'text-green-600 dark:text-green-400',
-                      balance.total < 0 && 'text-red-600 dark:text-red-400',
+                      'shrink-0 font-semibold tabular-nums',
+                      balance.total > 0 && 'text-success',
+                      balance.total < 0 && 'text-destructive',
                       balance.total === 0 && 'text-muted-foreground',
                     )}
                   >
@@ -159,12 +232,12 @@ export function BalanceView({ group }: BalanceViewProps) {
 
       {/* Settlements */}
       <div className="mb-4 space-y-3">
-        <div className="flex items-start gap-3 rounded-2xl border bg-amber-50/70 p-4 dark:border-amber-900 dark:bg-amber-950/40">
-          <div className="rounded-full bg-amber-100 p-2 text-amber-700 dark:bg-amber-900/60 dark:text-amber-300">
+        <div className="flex items-start gap-3 rounded-2xl border border-warning-border bg-warning-surface p-4">
+          <div className="rounded-full bg-warning/10 p-2 text-warning">
             <Wallet className="h-4 w-4" />
           </div>
           <div className="space-y-1">
-            <h3 className="font-semibold">Liquidació suggerida</h3>
+            <h3 ref={settlementHeadingRef} tabIndex={-1} className="font-semibold">Liquidació suggerida</h3>
             {netting.minimized.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 Tot està equilibrat. No cal fer cap pagament ara mateix.
@@ -210,45 +283,85 @@ export function BalanceView({ group }: BalanceViewProps) {
         )}
       </div>
 
-      {netting.minimized.length === 0 ? (
-        <Card className="border-emerald-100 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950">
-          <CardContent className="flex items-center justify-center gap-2 p-4 text-emerald-700 dark:text-emerald-300">
-            <Sparkles className="h-4 w-4" />
-            <span className="font-medium">Tot està equilibrat! 🎉</span>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="space-y-3">
-          {netting.minimized.map((s) => {
-            const settlementKey = getSettlementKey(s.fromId, s.toId, s.amount)
+      <div role="status" className="sr-only">
+        {paymentFeedback === 'recorded' && 'Pagament registrat.'}
+        {paymentFeedback === 'balanced' && 'Pagament registrat. Tot està equilibrat!'}
+      </div>
+      {paymentFeedback === 'error' && (
+        <p role="alert" className="mb-3 text-sm text-destructive">
+          No s’ha pogut registrar el pagament. Comprova els pendents i torna-ho a provar.
+        </p>
+      )}
 
+      <div className="relative grid gap-3">
+        <AnimatePresence initial={false} mode="popLayout">
+          {displayedSettlements.length === 0 ? (
+            <MotionCard key="balanced" className="relative z-10 border-success-border bg-success-surface">
+                <CardContent className="flex items-center justify-center gap-2 p-4 text-success">
+                  <span className="relative shrink-0" aria-hidden="true">
+                    <Check className="relative z-10 h-4 w-4" />
+                    {celebrating && !reduceMotion && (
+                      <SettlementConfetti colors={activeMembers.map((member) => member.color)} />
+                    )}
+                  </span>
+                  <span className="font-medium">Tot està equilibrat!</span>
+                </CardContent>
+            </MotionCard>
+          ) : displayedSettlements.map((s) => {
+            const settlementKey = getSettlementKey(s)
+            const isRecorded = recordingKey === settlementKey && recording?.phase === 'recorded'
+            const isSaving = recordingKey === settlementKey && recording?.phase === 'saving'
             return (
-            <Card key={settlementKey} className="border-amber-100 dark:border-amber-900 bg-amber-50 dark:bg-amber-950">
+            <MotionCard
+              key={settlementKey}
+              layout={reduceMotion ? false : 'position'}
+              exit={reduceMotion ? undefined : { opacity: 0, y: -4, pointerEvents: 'none' }}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              className={isRecorded
+                ? 'border-success-border bg-success-surface'
+                : 'border-warning-border bg-warning-surface'}
+            >
               <CardContent className="space-y-4 p-4">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="space-y-2">
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <CircleAlert className="h-4 w-4" />
+                    <div className={cn('flex items-center gap-2 text-sm text-muted-foreground', isRecorded && 'invisible')}>
+                      <CircleAlert aria-hidden="true" className="h-4 w-4" />
                       Acció suggerida
                     </div>
                     <div className="flex items-center gap-2 text-base sm:text-lg">
                       <span className="font-semibold">{getMemberName(s.fromId)}</span>
-                      <ArrowRight className="h-4 w-4 text-muted-foreground" />
+                      {isRecorded ? (
+                        <motion.span
+                          aria-hidden="true"
+                          initial={reduceMotion ? false : { opacity: 0, scale: 0.7 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          transition={{ duration: 0.12 }}
+                        >
+                          <Check className="h-4 w-4 text-success" />
+                        </motion.span>
+                      ) : <ArrowRight aria-hidden="true" className="h-4 w-4 text-muted-foreground" />}
                       <span className="font-semibold">{getMemberName(s.toId)}</span>
                     </div>
                     <p className="text-sm text-muted-foreground">
-                      {getMemberName(s.fromId)} hauria de pagar <span className="font-medium text-foreground">{formatMoney(s.amount, group.currency)}</span> a {getMemberName(s.toId)}.
+                      {isRecorded ? 'Aquest pagament s’ha desat.' : (
+                        <>{getMemberName(s.fromId)} hauria de pagar <span className="font-medium text-foreground">{formatMoney(s.amount, group.currency)}</span> a {getMemberName(s.toId)}.</>
+                      )}
                     </p>
                   </div>
 
-                  <Badge variant="outline" className="w-fit border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300 font-semibold text-sm px-3 py-1">
+                  <Badge variant="outline" className={cn(
+                    'w-fit px-3 py-1 text-sm font-semibold',
+                    isRecorded
+                      ? 'border-success-border text-success'
+                      : 'border-warning-border text-warning',
+                  )}>
                     {formatMoney(s.amount, group.currency)}
                   </Badge>
                 </div>
 
                 <div className="flex flex-wrap gap-2">
                   {sharedSettlementKey === settlementKey ? (
-                    <span className="flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-600 dark:border-indigo-900 dark:bg-indigo-950 dark:text-indigo-300">
+                    <span className="flex items-center gap-1 rounded-md border border-brand-subtle-border bg-brand-subtle px-3 py-2 text-xs font-medium text-brand-subtle-foreground">
                       <Check className="h-3 w-3" />
                       Recordatori compartit
                     </span>
@@ -257,6 +370,7 @@ export function BalanceView({ group }: BalanceViewProps) {
                       size="sm"
                       variant="outline"
                       onClick={() => handleShareReminder(s.fromId, s.toId, s.amount)}
+                      disabled={isRecorded}
                       title="Compartir recordatori de pagament"
                       className="h-9"
                     >
@@ -264,29 +378,27 @@ export function BalanceView({ group }: BalanceViewProps) {
                       Compartir recordatori
                     </Button>
                   )}
-                  {recordedSettlementKey === settlementKey ? (
-                    <span className="flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-600 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300">
-                      <Check className="h-3 w-3" />
-                      Pagament registrat
-                    </span>
-                  ) : (
-                    <Button
-                      size="sm"
-                      onClick={() => handleRecordPayment(s.fromId, s.toId, s.amount)}
-                      title="Registrar aquest pagament"
-                      className="h-9 bg-emerald-600 text-xs hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500"
-                    >
-                      <Check className="h-4 w-4" />
-                      Marcar com pagat
-                    </Button>
-                  )}
+                  <Button
+                    size="sm"
+                    variant={isRecorded ? 'outline' : 'default'}
+                    aria-disabled={recording !== null}
+                    onClick={(event) => handleRecordPayment(s, event.currentTarget)}
+                    title={isRecorded ? undefined : 'Registrar aquest pagament'}
+                    className={cn(
+                      'h-9 text-xs aria-disabled:cursor-default',
+                      isRecorded && 'border-success-border bg-transparent text-success hover:bg-transparent hover:text-success',
+                    )}
+                  >
+                    <Check className="h-4 w-4" />
+                    {isRecorded ? 'Pagament registrat' : isSaving ? 'Registrant…' : 'Marcar com pagat'}
+                  </Button>
                 </div>
               </CardContent>
-            </Card>
+            </MotionCard>
             )
           })}
-        </div>
-      )}
+        </AnimatePresence>
+      </div>
     </div>
   )
 }

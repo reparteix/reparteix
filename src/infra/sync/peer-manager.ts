@@ -99,6 +99,8 @@ export function createPeerManager(options: PeerManagerOptions) {
   // Reject callback for the current connectTo() promise — allows Peer-level
   // errors (e.g. peer-unavailable) to propagate to the connection attempt.
   // Note: only one connectTo() is active at a time per sync session design.
+  let cancelInit: ((err: Error) => void) | null = null
+  const pendingChannels = new Set<PeerConnection>()
   let pendingConnectReject: ((err: Error) => void) | null = null
 
   function setState(newState: ConnectionState) {
@@ -107,23 +109,30 @@ export function createPeerManager(options: PeerManagerOptions) {
   }
 
   function wrapConnection(dataConn: PeerDataConnection, remotePeerId: string): PeerConnection {
+    let active = true
     const connection: PeerConnection = {
       peerId: remotePeerId,
       state: 'connecting',
       send: (message: SyncMessage) => {
-        if (dataConn.open) {
+        if (active && dataConn.open) {
           // With serialization: 'json', PeerJS handles JSON.stringify/parse
           // and message chunking for large payloads.
           dataConn.send(message)
         }
       },
       close: () => {
+        active = false
+        pendingChannels.delete(connection)
+        if (connections.get(remotePeerId) === connection) connections.delete(remotePeerId)
+        connection.state = 'disconnected'
         dataConn.close()
-        connections.delete(remotePeerId)
       },
     }
 
+    pendingChannels.add(connection)
     dataConn.on('open', () => {
+      if (!active) return
+      pendingChannels.delete(connection)
       connection.state = 'connected'
       connections.set(remotePeerId, connection)
       events.onPeerConnected?.(connection)
@@ -132,6 +141,7 @@ export function createPeerManager(options: PeerManagerOptions) {
     dataConn.on('data', (raw: unknown) => {
       // PeerJS with serialization: 'json' delivers parsed objects.
       // Validate with Zod for safety.
+      if (!active) return
       const message = decodeMessage(raw)
       if (message) {
         events.onMessage?.(remotePeerId, message)
@@ -139,13 +149,18 @@ export function createPeerManager(options: PeerManagerOptions) {
     })
 
     dataConn.on('close', () => {
+      if (!active) return
+      const wasOpen = connection.state === 'connected'
+      active = false
+      pendingChannels.delete(connection)
       connection.state = 'disconnected'
-      connections.delete(remotePeerId)
-      events.onPeerDisconnected?.(remotePeerId)
+      if (connections.get(remotePeerId) === connection) connections.delete(remotePeerId)
+      if (wasOpen) events.onPeerDisconnected?.(remotePeerId)
     })
 
     dataConn.on('error', (err: Error) => {
-      connection.state = 'error'
+      if (!active) return
+      connection.close()
       events.onError?.(err)
     })
 
@@ -173,60 +188,74 @@ export function createPeerManager(options: PeerManagerOptions) {
      * Resolves with the assigned peer ID.
      */
     async init(customPeerId?: string): Promise<string> {
+      this.destroy()
       setState('connecting')
-
-      // Dynamic import — PeerJS is a browser-only dependency
-      const { Peer } = await import('peerjs')
-
-      return new Promise<string>((resolve, reject) => {
-        const timeout = setTimeout(() => {
-          reject(new Error('PeerJS connection timeout'))
-        }, config.connectionTimeoutMs)
-
-        peer = new Peer(customPeerId ?? '', {
-          host: config.peerJs.host,
-          port: config.peerJs.port,
-          path: config.peerJs.path,
-          secure: config.peerJs.secure,
-          config: {
-            iceServers: config.iceServers,
-          },
-        }) as unknown as PeerInstance
-
-        peer.on('open', (id: string) => {
+      const result = new Promise<string>((resolve, reject) => {
+        const finish = () => {
           clearTimeout(timeout)
-          localPeerId = id
-          setState('connected')
-          resolve(id)
-        })
-
-        peer.on('connection', (dataConn: PeerDataConnection) => {
-          wrapConnection(dataConn, dataConn.peer)
-        })
-
-        peer.on('error', (err: Error) => {
-          clearTimeout(timeout)
-          setState('error')
-          events.onError?.(err)
-          // If there's a pending connectTo() promise, reject it too so it
-          // doesn't hang until its own timeout fires.
-          if (pendingConnectReject) {
-            pendingConnectReject(err)
-            pendingConnectReject = null
-          }
+          cancelInit = null
+        }
+        const fail = (err: Error) => {
+          finish()
           reject(err)
-        })
+        }
+        const timeout = setTimeout(() => {
+          fail(new Error('PeerJS connection timeout'))
+          this.destroy()
+        }, config.connectionTimeoutMs)
+        cancelInit = fail
 
-        peer.on('disconnected', () => {
-          setState('disconnected')
-        })
+        void import('peerjs').then(({ Peer }) => {
+          if (cancelInit !== fail) return
+          peer = new Peer(customPeerId ?? '', {
+            host: config.peerJs.host,
+            port: config.peerJs.port,
+            path: config.peerJs.path,
+            secure: config.peerJs.secure,
+            config: {
+              iceServers: config.iceServers,
+            },
+          }) as unknown as PeerInstance
+
+          const instance = peer
+          peer.on('open', (id: string) => {
+            if (peer !== instance || cancelInit !== fail) return
+            finish()
+            localPeerId = id
+            setState('connected')
+            resolve(id)
+          })
+
+          peer.on('connection', (dataConn: PeerDataConnection) => {
+            if (peer === instance) wrapConnection(dataConn, dataConn.peer)
+          })
+
+          peer.on('error', (err: Error) => {
+            if (peer !== instance) return
+            if (cancelInit === fail) fail(err)
+            setState('error')
+            events.onError?.(err)
+            // If there's a pending connectTo() promise, reject it too so it
+            // doesn't hang until its own timeout fires.
+            if (pendingConnectReject) {
+              pendingConnectReject(err)
+              pendingConnectReject = null
+            }
+          })
+
+          peer.on('disconnected', () => {
+            if (peer === instance) setState('disconnected')
+          })
+        }).catch((err: Error) => { if (cancelInit === fail) fail(err) })
       })
+      return result
     },
 
     /** Connect to a remote peer by their peer ID. */
     async connectTo(remotePeerId: string): Promise<PeerConnection> {
       if (!peer) throw new Error('PeerManager not initialised. Call init() first.')
 
+      if (pendingConnectReject) throw new Error('A connection attempt is already in progress')
       const existing = connections.get(remotePeerId)
       if (existing?.state === 'connected') return existing
 
@@ -241,40 +270,44 @@ export function createPeerManager(options: PeerManagerOptions) {
 
       return new Promise<PeerConnection>((resolve, reject) => {
         const timeout = setTimeout(() => {
-          pendingConnectReject = null
-          reject(new Error(`Connection to peer ${remotePeerId} timed out`))
+          fail(new Error('WebRTC data channel timed out'))
         }, config.connectionTimeoutMs)
 
         // Register so Peer-level errors (e.g. peer-unavailable) reject this promise.
-        pendingConnectReject = (err: Error) => {
+        const fail = (err: Error) => {
+          if (pendingConnectReject !== fail) return
           clearTimeout(timeout)
+          pendingConnectReject = null
+          connection.close()
           reject(err)
         }
+        pendingConnectReject = fail
 
         dataConn.on('open', () => {
+          if (connection.state !== 'connected' || pendingConnectReject !== fail) return
           clearTimeout(timeout)
           pendingConnectReject = null
           resolve(connection)
         })
 
-        dataConn.on('error', (err: Error) => {
-          clearTimeout(timeout)
-          pendingConnectReject = null
-          reject(err)
+        dataConn.on('error', (err: Error) => fail(err))
+        dataConn.on('close', () => {
+          fail(new Error('WebRTC data channel closed'))
         })
       })
     },
 
     /** Disconnect from all peers and destroy the local peer. */
     destroy() {
-      for (const conn of connections.values()) {
-        conn.close()
-      }
-      connections.clear()
-      peer?.destroy()
+      const instance = peer
       peer = null
       localPeerId = null
-      setState('disconnected')
+      const error = new Error('Sync session cancelled')
+      cancelInit?.(error)
+      pendingConnectReject?.(error)
+      for (const conn of [...pendingChannels, ...connections.values()]) conn.close()
+      instance?.destroy()
+      state = 'disconnected'
     },
   }
 }

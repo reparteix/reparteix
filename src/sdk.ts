@@ -375,11 +375,20 @@ export const reparteix = {
 
   /** List all non-deleted expenses for a group. */
   async listExpenses(groupId: string): Promise<Expense[]> {
-    return db.expenses
+    const expenses = await db.expenses
       .where('groupId')
       .equals(groupId)
       .filter((e) => !e.deleted)
       .toArray()
+
+    return expenses.sort((a, b) => {
+      const dateOrder = b.date.localeCompare(a.date)
+      if (dateOrder !== 0) return dateOrder
+
+      const aCreatedAt = a.createdAt || a.updatedAt || ''
+      const bCreatedAt = b.createdAt || b.updatedAt || ''
+      return bCreatedAt.localeCompare(aCreatedAt)
+    })
   },
 
   /** Add an expense and return it. Throws if the group is archived. */
@@ -397,8 +406,10 @@ export const reparteix = {
       updatedAt: timestamp,
       deleted: false,
     }
-    await db.expenses.add(newExpense)
-    await appendActivity({ groupId: newExpense.groupId, entityType: 'expense', entityId: newExpense.id, action: 'expense.created', after: sanitizeActivitySnapshot(newExpense) })
+    await db.transaction('rw', db.expenses, db.activity, async () => {
+      await db.expenses.add(newExpense)
+      await appendActivity({ groupId: newExpense.groupId, entityType: 'expense', entityId: newExpense.id, action: 'expense.created', after: sanitizeActivitySnapshot(newExpense) })
+    })
     return newExpense
   },
 
@@ -498,8 +509,10 @@ export const reparteix = {
       updatedAt: timestamp,
       deleted: false,
     }
-    await db.payments.add(newPayment)
-    await appendActivity({ groupId: newPayment.groupId, entityType: 'payment', entityId: newPayment.id, action: 'payment.created', after: sanitizeActivitySnapshot(newPayment) })
+    await db.transaction('rw', db.payments, db.activity, async () => {
+      await db.payments.add(newPayment)
+      await appendActivity({ groupId: newPayment.groupId, entityType: 'payment', entityId: newPayment.id, action: 'payment.created', after: sanitizeActivitySnapshot(newPayment) })
+    })
     return newPayment
   },
 

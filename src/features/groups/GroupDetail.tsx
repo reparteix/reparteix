@@ -7,7 +7,6 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
 import { useStore } from '../../store'
 import { ExpenseList } from '../expenses/ExpenseList'
-import { BalanceView } from '../balances/BalanceView'
 import { SettlementList } from '../settlements/SettlementList'
 import { GroupExecutiveSummary } from './GroupExecutiveSummary'
 import {
@@ -23,6 +22,7 @@ import {
 } from '@/components/ui/alert-dialog'
 
 const SyncPanel = lazy(() => import('./SyncPanel').then((m) => ({ default: m.SyncPanel })))
+const BalanceView = lazy(() => import('../balances/BalanceView').then((m) => ({ default: m.BalanceView })))
 
 export function GroupDetail() {
   const { groupId } = useParams<{ groupId: string }>()
@@ -119,26 +119,27 @@ export function GroupDetail() {
   return (
     <div className="fixed inset-0 bg-background overflow-hidden flex flex-col">
       <div className="flex-1 max-w-2xl mx-auto w-full flex flex-col min-h-0 px-4">
-      <div className="flex items-center gap-3 pt-4 pb-3 shrink-0">
+      <div className="flex shrink-0 items-start gap-1 pb-3 pt-4 sm:gap-3">
         <Button
           variant="ghost"
           size="icon"
+          className="shrink-0"
           onClick={() => navigate('/')}
           aria-label="Tornar"
         >
           <ArrowLeft className="h-5 w-5" />
         </Button>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            {group.icon && <span className="text-2xl">{group.icon}</span>}
-            <h1 className="text-2xl font-bold truncate">{group.name}</h1>
-            {isArchived && (
-              <Badge variant="outline" className="text-muted-foreground shrink-0 gap-1">
-                <Archive className="h-3 w-3" />
-                Arxivat
-              </Badge>
-            )}
+        <div className="min-w-0 flex-1 px-1 pt-1.5 sm:px-0 sm:pt-1">
+          <div className="flex items-start gap-2">
+            {group.icon && <span aria-hidden="true" className="shrink-0 text-lg leading-tight sm:text-2xl">{group.icon}</span>}
+            <h1 className="min-w-0 wrap-anywhere text-xl font-bold leading-tight sm:text-2xl">{group.name}</h1>
           </div>
+          {isArchived && (
+            <Badge variant="outline" className="mt-1 gap-1 text-muted-foreground">
+              <Archive className="h-3 w-3" />
+              Arxivat
+            </Badge>
+          )}
           {group.description && (
             <p className="text-sm text-muted-foreground truncate">{group.description}</p>
           )}
@@ -147,6 +148,7 @@ export function GroupDetail() {
           <Button
             variant="ghost"
             size="icon"
+            className="shrink-0"
             onClick={() => setShowSyncModal(true)}
             aria-label="Obrir o compartir en un altre dispositiu"
             title="Obrir o compartir en un altre dispositiu"
@@ -157,6 +159,7 @@ export function GroupDetail() {
         <Button
           variant="ghost"
           size="icon"
+          className="shrink-0"
           onClick={() => navigate(`/group/${groupId}/settings`)}
           aria-label="Configuració del grup"
         >
@@ -325,7 +328,9 @@ export function GroupDetail() {
           <ExpenseList group={group} />
         </TabsContent>
         <TabsContent value="balances" className="flex-1 overflow-y-auto min-h-0 pb-4">
-          <BalanceView group={group} />
+          <Suspense fallback={<p className="p-4 text-sm text-muted-foreground">Carregant…</p>}>
+            <BalanceView key={group.id} group={group} />
+          </Suspense>
         </TabsContent>
         <TabsContent value="settlements" className="flex-1 overflow-y-auto min-h-0 pb-4">
           <SettlementList group={group} />

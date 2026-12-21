@@ -2,12 +2,18 @@ import { create } from 'zustand'
 import type { Group, Expense, Payment } from '../domain/entities'
 import { reparteix } from '../sdk'
 
+type PaymentBalanceChange = {
+  groupId: string
+  memberIds: string[]
+}
+
 interface AppState {
   groups: Group[]
   groupTotals: Record<string, number>
   expenses: Expense[]
   payments: Payment[]
   currentGroupId: string | null
+  paymentBalanceChange: PaymentBalanceChange | null
 
   // Actions
   loadGroups: () => Promise<void>
@@ -21,7 +27,7 @@ interface AppState {
   addMember: (groupId: string, name: string) => Promise<void>
   removeMember: (groupId: string, memberId: string) => Promise<void>
   renameMember: (groupId: string, memberId: string, newName: string) => Promise<void>
-  addExpense: (expense: Omit<Expense, 'id' | 'createdAt' | 'updatedAt' | 'deleted' | 'archived'>) => Promise<void>
+  addExpense: (expense: Omit<Expense, 'id' | 'createdAt' | 'updatedAt' | 'deleted' | 'archived'>) => Promise<Expense>
   updateExpense: (expense: Expense) => Promise<void>
   deleteExpense: (id: string) => Promise<void>
   archiveAllSettledExpenses: (groupId: string) => Promise<number>
@@ -34,12 +40,24 @@ interface AppState {
   importGroup: (raw: unknown) => Promise<Group>
 }
 
+function highlightPaymentBalances(payment: Pick<Payment, 'groupId' | 'fromId' | 'toId' | 'amount'>) {
+  if (payment.fromId === payment.toId || Math.round(payment.amount * 100) === 0) return
+  const change = { groupId: payment.groupId, memberIds: [payment.fromId, payment.toId] }
+  useStore.setState({ paymentBalanceChange: change })
+  setTimeout(() => {
+    if (useStore.getState().paymentBalanceChange === change) {
+      useStore.setState({ paymentBalanceChange: null })
+    }
+  }, 6500)
+}
+
 export const useStore = create<AppState>((set, get) => ({
   groups: [],
   groupTotals: {},
   expenses: [],
   payments: [],
   currentGroupId: null,
+  paymentBalanceChange: null,
 
   loadGroups: async () => {
     const [groups, groupTotals] = await Promise.all([
@@ -108,11 +126,18 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   addExpense: async (expense) => {
-    await reparteix.addExpense(expense)
-    await Promise.all([
-      get().loadGroupData(expense.groupId),
+    const newExpense = await reparteix.addExpense(expense)
+    await Promise.allSettled([
+      get().loadGroupData(expense.groupId).catch(() => {
+        // The write committed, even if the group could not be refreshed.
+        const current = get()
+        if (current.currentGroupId === expense.groupId && !current.expenses.some((e) => e.id === newExpense.id)) {
+          set({ expenses: [...current.expenses, newExpense] })
+        }
+      }),
       get().loadGroups(),
     ])
+    return newExpense
   },
 
   updateExpense: async (expense) => {
@@ -147,8 +172,17 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   addPayment: async (payment) => {
-    await reparteix.addPayment(payment)
-    await get().loadGroupData(payment.groupId)
+    const saved = await reparteix.addPayment(payment)
+    try {
+      await get().loadGroupData(payment.groupId)
+    } catch {
+      // The write committed. Keep it visible even if the follow-up read fails.
+      const current = get()
+      if (current.currentGroupId === payment.groupId && !current.payments.some((p) => p.id === saved.id)) {
+        set({ payments: [...current.payments, saved] })
+      }
+    }
+    highlightPaymentBalances(saved)
   },
 
   updatePayment: async (payment) => {
@@ -159,7 +193,16 @@ export const useStore = create<AppState>((set, get) => ({
   deletePayment: async (id: string) => {
     const payment = get().payments.find((p) => p.id === id)
     await reparteix.deletePayment(id)
-    if (payment) await get().loadGroupData(payment.groupId)
+    if (!payment) return
+    try {
+      await get().loadGroupData(payment.groupId)
+    } catch {
+      // The payment was already deleted even if refreshing the view fails.
+      if (get().currentGroupId === payment.groupId) {
+        set((state) => ({ payments: state.payments.filter((entry) => entry.id !== id) }))
+      }
+    }
+    highlightPaymentBalances(payment)
   },
 
   setCurrentGroup: (groupId) => {

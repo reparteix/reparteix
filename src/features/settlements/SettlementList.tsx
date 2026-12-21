@@ -1,4 +1,5 @@
-import { useMemo, useState, useEffect } from 'react'
+import { useMemo, useState, useEffect, useRef } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ArrowRight, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { Group, Payment, ActivityEntry } from '../../domain/entities'
 import { useStore } from '../../store'
@@ -15,14 +16,12 @@ import {
 } from '@/components/ui/select'
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { ItemActivityDialog } from '@/features/groups/ItemActivityDialog'
@@ -33,6 +32,9 @@ interface SettlementListProps {
   group: Group
 }
 
+const MotionPaymentCard = motion.create(Card)
+const rowTransition = { duration: 0.18, ease: [0.16, 1, 0.3, 1] } as const
+
 export function SettlementList({ group }: SettlementListProps) {
   const { payments, addPayment, updatePayment, deletePayment } = useStore()
   const [showForm, setShowForm] = useState(false)
@@ -41,6 +43,43 @@ export function SettlementList({ group }: SettlementListProps) {
   const [toId, setToId] = useState('')
   const [amount, setAmount] = useState('')
   const [activityEntries, setActivityEntries] = useState<ActivityEntry[]>([])
+
+  const reduceMotion = useReducedMotion()
+  const [paymentToDelete, setPaymentToDelete] = useState<Payment | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [exitId, setExitId] = useState<string | null>(null)
+  const [editedId, setEditedId] = useState<string | null>(null)
+  const [feedback, setFeedback] = useState<{ text: string; error?: boolean } | null>(null)
+  const deleteLock = useRef(false)
+  const deletedSuccessfully = useRef(false)
+  const deleteTrigger = useRef<HTMLButtonElement>(null)
+  const paymentStatus = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!editedId) return
+    const timeout = window.setTimeout(() => setEditedId(null), 3000)
+    return () => window.clearTimeout(timeout)
+  }, [editedId])
+
+  const confirmDeletion = async () => {
+    if (!paymentToDelete || deleteLock.current) return
+    deleteLock.current = true
+    setDeletingId(paymentToDelete.id)
+    setExitId(paymentToDelete.id)
+    setFeedback(null)
+    try {
+      await deletePayment(paymentToDelete.id)
+      deletedSuccessfully.current = true
+      setFeedback({ text: `Pagament de ${formatMoney(paymentToDelete.amount, group.currency)} eliminat.` })
+      setPaymentToDelete(null)
+    } catch {
+      setExitId(null)
+      setFeedback({ text: 'No s’ha pogut eliminar el pagament. Torna-ho a provar.', error: true })
+    } finally {
+      deleteLock.current = false
+      setDeletingId(null)
+    }
+  }
 
   const activeMembers = group.members.filter((m) => !m.deleted)
 
@@ -82,6 +121,7 @@ export function SettlementList({ group }: SettlementListProps) {
         toId,
         amount: amountNum,
       })
+      setEditedId(existing.id)
     } else {
       await addPayment({
         groupId: group.id,
@@ -116,6 +156,36 @@ export function SettlementList({ group }: SettlementListProps) {
 
   return (
     <div>
+      <AlertDialog open={paymentToDelete !== null} onOpenChange={(open) => {
+        if (!open && !deleteLock.current) {
+          setPaymentToDelete(null)
+          setFeedback(null)
+        }
+      }}>
+        <AlertDialogContent onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          if (deletedSuccessfully.current) {
+            paymentStatus.current?.focus({ preventScroll: true })
+            deletedSuccessfully.current = false
+          } else {
+            deleteTrigger.current?.focus()
+          }
+        }}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Eliminar pagament</AlertDialogTitle>
+            <AlertDialogDescription>
+              {paymentToDelete && `Estàs segur que vols eliminar aquest pagament de ${getMemberName(paymentToDelete.fromId)} a ${getMemberName(paymentToDelete.toId)}? Aquesta acció no es pot desfer.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {feedback?.error && <p role="alert" className="text-sm text-destructive">{feedback.text}</p>}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingId !== null}>Cancel·lar</AlertDialogCancel>
+            <Button type="button" variant="destructive" aria-disabled={deletingId !== null} onClick={confirmDeletion}>
+              {deletingId ? 'Eliminant…' : 'Eliminar'}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {activeMembers.length < 2 ? (
         <p className="text-muted-foreground text-center py-4">
           Afegeix almenys 2 membres per poder registrar pagaments.
@@ -126,14 +196,19 @@ export function SettlementList({ group }: SettlementListProps) {
             !group.archived && (
               <Button
                 onClick={() => setShowForm(true)}
-                className="w-full mb-4 bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+                className="mb-4 w-full"
               >
                 <Plus className="mr-2 h-4 w-4" />
                 Nou pagament
               </Button>
             )
           ) : (
-            <Card className="mb-6">
+            <MotionPaymentCard
+              className="mb-6"
+              initial={reduceMotion ? false : { opacity: 0.65, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={rowTransition}
+            >
               <CardHeader>
                 <CardTitle>{editingPaymentId ? 'Editar pagament' : 'Nou pagament'}</CardTitle>
               </CardHeader>
@@ -171,26 +246,30 @@ export function SettlementList({ group }: SettlementListProps) {
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="flex gap-2">
-                    <Input
-                      type="text"
-                      inputMode="decimal"
-                      value={amount}
-                      onChange={(e) => setAmount(e.target.value)}
-                      placeholder="Import"
-                      step="0.01"
-                      min="0.01"
-                      className="flex-1"
-                      required
-                    />
-                    <span className="flex items-center text-muted-foreground">
-                      {group.currency}
-                    </span>
+                  <div className="space-y-1">
+                    <Label htmlFor="payment-amount">Import ({group.currency})</Label>
+                    <div className="flex gap-2">
+                      <Input
+                        id="payment-amount"
+                        type="text"
+                        inputMode="decimal"
+                        value={amount}
+                        onChange={(e) => setAmount(e.target.value)}
+                        placeholder="0,00"
+                        step="0.01"
+                        min="0.01"
+                        className="flex-1"
+                        required
+                      />
+                      <span className="flex items-center text-muted-foreground">
+                        {group.currency}
+                      </span>
+                    </div>
                   </div>
                   <div className="flex gap-2">
                     <Button
                       type="submit"
-                      className="flex-1 bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+                      className="flex-1"
                     >
                       {editingPaymentId ? 'Guardar canvis' : 'Registrar pagament'}
                     </Button>
@@ -204,33 +283,49 @@ export function SettlementList({ group }: SettlementListProps) {
                   </div>
                 </form>
               </CardContent>
-            </Card>
+            </MotionPaymentCard>
           )}
         </>
       )}
 
-      {payments.length === 0 ? (
+      <div ref={paymentStatus} tabIndex={-1} aria-label="Estat dels pagaments">
+        <p role="status" className={feedback && !feedback.error
+          ? 'mb-3 rounded-md bg-muted px-3 py-2 text-sm text-foreground'
+          : 'sr-only'}>{feedback && !feedback.error ? feedback.text : ''}</p>
+      </div>
+      {payments.length === 0 && (
         <p className="text-muted-foreground text-center py-4">
           Encara no hi ha pagaments registrats.
         </p>
-      ) : (
-        <div className="space-y-2">
+      )}
+      <div className="relative grid gap-2">
+        <AnimatePresence initial={false} mode="popLayout" custom={exitId} onExitComplete={() => setExitId(null)}>
           {[...payments]
             .sort((a, b) => b.date.localeCompare(a.date))
             .map((payment) => {
               const updates = paymentActivity.get(payment.id) ?? []
               const isEdited = updates.length > 0
               return (
-              <Card key={payment.id}>
-                <CardContent className="flex items-center justify-between p-3">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 font-medium">
-                      <span className="flex items-center gap-1">
-                        {getMemberName(payment.fromId)}
-                        <ArrowRight className="h-4 w-4 text-muted-foreground" />
-                        {getMemberName(payment.toId)}
+              <MotionPaymentCard
+                key={payment.id}
+                layout={reduceMotion ? false : 'position'}
+                exit="removed"
+                variants={{ removed: (id: string | null) => !reduceMotion && id === payment.id
+                  ? { opacity: 0, x: -12, pointerEvents: 'none' }
+                  : { transition: { duration: 0 } } }}
+                transition={rowTransition}
+                className={editedId === payment.id ? 'border-success bg-success/10' : undefined}
+              >
+                <CardContent className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 p-3">
+                  <div className="min-w-0 flex-1 basis-28">
+                    <div className="flex flex-wrap items-center gap-2 font-medium">
+                      <span className="flex min-w-0 items-center gap-1 wrap-anywhere">
+                        <span className="min-w-0">{getMemberName(payment.fromId)}</span>
+                        <ArrowRight className="size-4 shrink-0 text-muted-foreground" />
+                        <span className="min-w-0">{getMemberName(payment.toId)}</span>
                       </span>
-                      {isEdited && (
+                      {editedId === payment.id && <Badge className="bg-success text-success-foreground">Editat ara</Badge>}
+                      {isEdited && editedId !== payment.id && (
                         <ItemActivityDialog
                           group={group}
                           title={`Canvis al pagament de ${getMemberName(payment.fromId)} a ${getMemberName(payment.toId)}`}
@@ -246,15 +341,15 @@ export function SettlementList({ group }: SettlementListProps) {
                       {payment.date}
                     </div>
                   </div>
-                  <div className="flex items-center gap-3 ml-4">
-                    <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                  <div className="flex max-w-full flex-wrap items-center gap-1">
+                    <span className="mr-1 wrap-anywhere font-semibold text-success">
                       {formatMoney(payment.amount, group.currency)}
                     </span>
                     {!group.archived && (
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                        className="size-11 shrink-0 text-muted-foreground hover:text-foreground"
                         onClick={() => startEditing(payment)}
                         title="Editar pagament"
                         aria-label="Editar pagament"
@@ -262,42 +357,28 @@ export function SettlementList({ group }: SettlementListProps) {
                         <Pencil className="h-4 w-4" />
                       </Button>
                     )}
-                    <AlertDialog>
-                      {!group.archived && (
-                        <AlertDialogTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </AlertDialogTrigger>
-                      )}
-                      <AlertDialogContent>
-                        <AlertDialogHeader>
-                          <AlertDialogTitle>Eliminar pagament</AlertDialogTitle>
-                          <AlertDialogDescription>
-                            Estàs segur que vols eliminar aquest pagament de {getMemberName(payment.fromId)} a {getMemberName(payment.toId)}? Aquesta acció no es pot desfer.
-                          </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                          <AlertDialogCancel>Cancel·lar</AlertDialogCancel>
-                          <AlertDialogAction
-                            onClick={() => deletePayment(payment.id)}
-                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                          >
-                            Eliminar
-                          </AlertDialogAction>
-                        </AlertDialogFooter>
-                      </AlertDialogContent>
-                    </AlertDialog>
+                    {!group.archived && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Eliminar pagament"
+                        className="size-11 shrink-0 text-muted-foreground hover:text-destructive"
+                        onClick={(event) => {
+                          deleteTrigger.current = event.currentTarget
+                          setFeedback(null)
+                          setPaymentToDelete(payment)
+                        }}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    )}
                   </div>
                 </CardContent>
-              </Card>
+              </MotionPaymentCard>
             )})}
-        </div>
-      )}
+        </AnimatePresence>
+      </div>
     </div>
   )
 }

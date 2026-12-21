@@ -1,3 +1,56 @@
+## [1.52.2](https://github.com/reparteix/reparteix/compare/v1.52.1...v1.52.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* recover cleanly from QR sync failures ([99dbd4f](https://github.com/reparteix/reparteix/commit/99dbd4f7b30c8e1926bb5806dbccaea92853ee4f))
+
+## [1.52.1](https://github.com/reparteix/reparteix/compare/v1.52.0...v1.52.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* align app branding with the Reparteix landing ([91f8164](https://github.com/reparteix/reparteix/commit/91f8164b22b18cdd7223a5611e4af12913b99905))
+* complete the accessibility and visual consistency audit ([f5d7fd5](https://github.com/reparteix/reparteix/commit/f5d7fd50177d0080a53064eeeb946c3c98db5ae1))
+* improve payment contrast and form labels ([73416bd](https://github.com/reparteix/reparteix/commit/73416bd0102bd218e80584016c170dcd401adcff))
+* unify primary actions and define the shared brand theme ([f62c6c8](https://github.com/reparteix/reparteix/commit/f62c6c80b9678c73cf77ffdd1b31579f660a98cc))
+
+# [1.52.0](https://github.com/reparteix/reparteix/compare/v1.51.4...v1.52.0) (2026-12-20)
+
+
+### Features
+
+* add settlement haptics and archive and sync feedback ([644a901](https://github.com/reparteix/reparteix/commit/644a901b68136174b95b0f981e55c6e0b03abf2a))
+* animate payment deletion and editing feedback ([697b3ed](https://github.com/reparteix/reparteix/commit/697b3ed1c57aaedbf70df94e25454f3840f4850a))
+* animate payment settlements and celebrate a balanced group ([0dd743b](https://github.com/reparteix/reparteix/commit/0dd743b214959c01a4e2420d19b3f1375a714d62))
+* show feedback when expenses change ([b0723d7](https://github.com/reparteix/reparteix/commit/b0723d7dbbe60c58c2cdeddf4fa43a5812eea776))
+* visualize expense shares and highlight updated balances ([fa8ab22](https://github.com/reparteix/reparteix/commit/fa8ab225da35f026fd9dd9cbbc6f95d0a59e5054))
+
+## [1.51.4](https://github.com/reparteix/reparteix/compare/v1.51.3...v1.51.4) (2026-06-25)
+
+
+### Bug Fixes
+
+* align startup splash with system theme ([bedcf74](https://github.com/reparteix/reparteix/commit/bedcf747baf58c4fe85a9310db364525aabac197))
+* respect system theme during startup splash ([eab09f3](https://github.com/reparteix/reparteix/commit/eab09f308c0cca84785a76885adc8e832595c7f6))
+
+## [1.51.3](https://github.com/reparteix/reparteix/compare/v1.51.2...v1.51.3) (2026-06-07)
+
+
+### Bug Fixes
+
+* highlight newly added expense ([6fcaa46](https://github.com/reparteix/reparteix/commit/6fcaa4673e5897c2837794d3088a7f0aa760ef83))
+* order same-day expenses by creation time ([9a3abb1](https://github.com/reparteix/reparteix/commit/9a3abb17e45309fe9df3424ed35b1f28f2a2efc4))
+
+## [1.51.2](https://github.com/reparteix/reparteix/compare/v1.51.1...v1.51.2) (2026-05-02)
+
+
+### Bug Fixes
+
+* improve sync progress and completion state ([891c934](https://github.com/reparteix/reparteix/commit/891c9341d110e4920c03e09cab5cd81c83e21e58))
+* reset peer state before sync fallback ([49205fa](https://github.com/reparteix/reparteix/commit/49205fa9fe35ca03a515d3f9e51a8f3aac165458))
+* satisfy sync progress lint ([002d6f4](https://github.com/reparteix/reparteix/commit/002d6f40cd509b4f6d5f153754cb4aadde95019d))
+
 ## [1.51.1](https://github.com/reparteix/reparteix/compare/v1.51.0...v1.51.1) (2026-04-27)
 
 
