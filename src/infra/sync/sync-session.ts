@@ -88,7 +88,26 @@ export function createSyncSession(
     transferTotalChunks: 0,
   }
 
+  let disposed = false
+  let transferTimer: ReturnType<typeof setTimeout> | undefined
+
+  function armTransferTimeout() {
+    clearTimeout(transferTimer)
+    transferTimer = setTimeout(() => {
+      peerManager.destroy()
+      update({
+        state: 'error',
+        remotePeerId: null,
+        remotePeerIds: [],
+        error: 'La transferència s’ha aturat.',
+        message: 'El canal s’ha obert, però no han arribat dades o confirmacions. Torna-ho a intentar.',
+      })
+    }, config.transferIdleTimeoutMs)
+  }
+
   function update(patch: Partial<SyncSessionStatus>) {
+    if (disposed) return
+    if (patch.state && patch.state !== 'syncing') clearTimeout(transferTimer)
     status = { ...status, ...patch }
     for (const listener of listeners) {
       listener(status)
@@ -355,10 +374,12 @@ export function createSyncSession(
     if (msg.includes('Lost connection to server') || msg.includes('disconnected')) {
       return 'S\'ha perdut la connexió amb el servidor de senyalització.'
     }
+    if (msg.includes('PeerJS connection timeout')) return 'El servidor de senyalització no ha respost a temps.'
+    if (msg.includes('WebRTC data channel timed out')) return 'No s’ha pogut obrir el canal directe amb l’altre dispositiu a temps.'
     if (msg.includes('timeout') || msg.includes('timed out')) {
       return 'La connexió ha trigat massa. Comprova la xarxa i torna-ho a provar.'
     }
-    return msg
+    return 'No s’ha pogut obrir la connexió. Torna-ho a intentar.'
   }
 
   const peerManager = createPeerManager({
@@ -378,6 +399,8 @@ export function createSyncSession(
   // ─── Protocol handling ──────────────────────────────────────────────
 
   async function handleMessage(remotePeerId: string, message: SyncMessage) {
+    if (disposed || status.state === 'error') return
+    if (status.state === 'syncing') armTransferTimeout()
     try {
       switch (message.type) {
         case 'hello':
@@ -400,7 +423,7 @@ export function createSyncSession(
           )
           break
         case 'sync-ack':
-          handleSyncAck(message)
+          handleSyncAck(remotePeerId, message)
           break
         case 'error':
           update({ state: 'error', error: message.message, message: `Error del peer: ${message.message}` })
@@ -482,6 +505,7 @@ export function createSyncSession(
     try {
       // Decrypt
       const json = await decryptSyncPayload(passphrase, payload)
+      if (!conn || conn.state !== 'connected' || disposed || status.state === 'error') return
       const raw: unknown = JSON.parse(json)
 
       // Validate
@@ -490,7 +514,8 @@ export function createSyncSession(
       // Apply merge via SDK
       const report = await reparteix.sync.applyGroupJson(raw)
 
-      conn?.send(createSyncAckMessage(groupId, 'ok'))
+      if (conn.state !== 'connected' || disposed || peerManager.connections.get(remotePeerId) !== conn) return
+      conn.send(createSyncAckMessage(groupId, 'ok'))
       getPeerSyncState(remotePeerId).localDataApplied = true
 
       resetTransferProgress()
@@ -519,46 +544,32 @@ export function createSyncSession(
     }
   }
 
-  function handleSyncAck(message: SyncMessage & { type: 'sync-ack' }) {
-    const remotePeerId = status.remotePeerId
-    const syncState = remotePeerId ? getPeerSyncState(remotePeerId) : null
-
+  function handleSyncAck(remotePeerId: string, message: SyncMessage & { type: 'sync-ack' }) {
+    if (message.groupId !== groupId || status.state !== 'syncing') return
+    const syncState = getPeerSyncState(remotePeerId)
     if (message.status === 'ok') {
-      if (status.state === 'syncing') {
-        if (syncState) {
-          syncState.remoteAppliedLocalData = true
-        }
-
-        if (remotePeerId && maybeCompleteSync(remotePeerId)) {
-          return
-        }
-
-        update({
-          message: 'L’altre dispositiu ha rebut i aplicat les dades correctament. Esperant dades remotes…',
-        })
+      syncState.remoteAppliedLocalData = true
+      if (!maybeCompleteSync(remotePeerId)) {
+        update({ message: 'L’altre dispositiu ha aplicat les dades. Esperant dades remotes…' })
       }
     } else if (message.status === 'no-data') {
-      if (status.state === 'syncing') {
-        if (syncState) {
-          syncState.remoteHadNoData = true
-        }
-
-        if (remotePeerId && maybeCompleteSync(remotePeerId)) {
-          return
-        }
-
-        update({ message: 'El peer no té dades per aquest grup.' })
-      }
-    } else if (message.status === 'error') {
+      syncState.remoteHadNoData = true
+      if (!maybeCompleteSync(remotePeerId)) update({ message: 'El peer no té dades per aquest grup.' })
+    } else {
       update({
         state: 'error',
         error: message.message ?? 'Error desconegut del peer',
-        message: `Error del peer: ${message.message ?? 'Error desconegut'}`,
+        message: 'L’altre dispositiu no ha pogut completar la transferència.',
       })
     }
   }
 
   function handlePeerConnected(conn: PeerConnection) {
+    if (disposed || status.state === 'error') {
+      conn.close()
+      return
+    }
+    armTransferTimeout()
     addRemotePeer(conn.peerId)
     update({
       state: 'syncing',
@@ -612,7 +623,10 @@ export function createSyncSession(
   }
 
   function handleStateChange(connState: ConnectionState) {
-    if (connState === 'error') {
+    if (connState === 'disconnected' && ['waiting-for-peer', 'connecting', 'initializing'].includes(status.state)) {
+      peerManager.destroy()
+      update({ state: 'error', peerId: null, error: 'S’ha perdut la connexió amb el servidor de senyalització.', message: 'La sessió ja no està disponible. Torna-ho a intentar.' })
+    } else if (connState === 'error') {
       update({ state: 'error', error: 'Error de connexió', message: 'Error connectant amb el servidor de senyalització.' })
     }
   }
@@ -686,6 +700,7 @@ export function createSyncSession(
       try {
         hadLocalGroupAtSessionStart = await loadLocalGroupExists()
         const roomPeerId = await buildGroupPeerId()
+        if (disposed) throw new Error('Sync session cancelled')
         const peerId = await peerManager.init(roomPeerId)
         update({
           state: 'waiting-for-peer',
@@ -711,6 +726,7 @@ export function createSyncSession(
 
       try {
         hadLocalGroupAtSessionStart = await loadLocalGroupExists()
+        if (disposed) throw new Error('Sync session cancelled')
         await peerManager.init()
         update({
           state: 'connecting',
@@ -742,6 +758,7 @@ export function createSyncSession(
 
       try {
         hadLocalGroupAtSessionStart = await loadLocalGroupExists()
+        if (disposed) throw new Error('Sync session cancelled')
         const peerId = await peerManager.init(roomPeerId)
         update({
           state: 'waiting-for-peer',
@@ -762,6 +779,7 @@ export function createSyncSession(
 
       try {
         hadLocalGroupAtSessionStart = await loadLocalGroupExists()
+        if (disposed) throw new Error('Sync session cancelled')
         await peerManager.init()
         update({
           state: 'connecting',
@@ -778,7 +796,10 @@ export function createSyncSession(
 
     /** Clean up all resources. */
     destroy() {
+      disposed = true
+      clearTimeout(transferTimer)
       hadLocalGroupAtSessionStart = null
+      incomingPayloadChunks.clear()
       peerSyncState.clear()
       peerManager.destroy()
       listeners.clear()

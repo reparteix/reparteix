@@ -72,6 +72,7 @@ export function useSync({
 
   const sessionRef = useRef<ReturnType<typeof createSyncSession> | null>(null)
   const retryTimerRef = useRef<number | null>(null)
+  const retryRoleRef = useRef<'host' | 'guest' | null>(null)
   const retryInFlightRef = useRef(false)
 
   // Clean up on unmount or when key params change
@@ -99,13 +100,18 @@ export function useSync({
         iceServers: configOverrides.iceServers ?? storedConfig.iceServers,
       } : storedConfig
       const session = createSyncSession(groupId, passphrase, effectiveConfig)
-      session.subscribe(setStatus)
+      session.subscribe((next) => {
+        if (next.state === 'waiting-for-peer') retryRoleRef.current = 'host'
+        if (next.state === 'connecting') retryRoleRef.current = 'guest'
+        setStatus(next)
+      })
       sessionRef.current = session
     }
     return sessionRef.current
   }, [groupId, passphrase, configOverrides])
 
   const startSync = useCallback(async () => {
+    retryRoleRef.current = null
     const session = ensureSession()
     await session.startSync()
   }, [ensureSession])
@@ -169,7 +175,9 @@ export function useSync({
         try {
           reset()
           const session = ensureSession()
-          await session.startSync()
+          if (retryRoleRef.current === 'host') await session.startAsHost()
+          else if (retryRoleRef.current === 'guest') await session.joinSession()
+          else await session.startSync()
         } catch {
           // surfaced by session status
         } finally {

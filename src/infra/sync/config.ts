@@ -14,6 +14,8 @@ export interface SyncConfig {
   iceServers: RTCIceServer[]
   /** Maximum time (ms) to wait for a peer connection. */
   connectionTimeoutMs: number
+  /** Maximum inactivity while exchanging data or waiting for confirmation. */
+  transferIdleTimeoutMs: number
   /** Enable debug logging for sync operations. */
   debug: boolean
 }
@@ -31,6 +33,7 @@ export const DEFAULT_SYNC_CONFIG: SyncConfig = {
     { urls: 'stun:stun1.l.google.com:19302' },
   ],
   connectionTimeoutMs: 15_000,
+  transferIdleTimeoutMs: 60_000,
   debug: false,
 }
 
