@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Plus, Trash2, Camera, ImagePlus, X, Archive, ArchiveRestore, Pencil, Sparkles, Users, ArrowRight, Paperclip, MoreHorizontal, Copy } from 'lucide-react'
 import type { Group, Expense, ActivityEntry } from '../../domain/entities'
 import { computeExpenseShares, calculateBalances, isExpenseArchivable } from '../../domain/services/balances'
+import { parseCalendarDate } from '../../domain/services/calendar-date'
 import { useStore } from '../../store'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -522,8 +523,10 @@ export function ExpenseList({ group }: ExpenseListProps) {
   }
 
   const formatDate = (date: string) => {
-    const [year, month, day] = date.split('-').map(Number)
-    return new Date(year, month - 1, day).toLocaleDateString('ca-ES', {
+    const calendarDate = parseCalendarDate(date)
+    if (!calendarDate) return 'Sense data'
+    return calendarDate.toLocaleDateString('ca-ES', {
+      timeZone: 'UTC',
       weekday: 'long',
       day: 'numeric',
       month: 'long',

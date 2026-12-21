@@ -108,14 +108,43 @@ describe('calculateGroupExecutiveSummary', () => {
       lastExpenseDate: '2026-04-11',
       outstandingBalanceTotal: 5,
       topPayerByAmount: {
-        memberId: 'anna',
+        memberIds: ['anna'],
         value: 60,
       },
       topPayerByCount: {
-        memberId: 'anna',
+        memberIds: ['anna', 'bert'],
         value: 1,
       },
     })
+  })
+
+  it('uses the actionable settlement total for indivisible cent amounts', () => {
+    const summary = calculateGroupExecutiveSummary('g1', members, [{ ...expenses[0], amount: 10 }], [])
+
+    expect(summary.outstandingBalanceTotal).toBe(6.66)
+  })
+
+  it('ignores malformed and impossible calendar dates without excluding their expenses', () => {
+    const data = [
+      { ...expenses[0], date: 'no-date' },
+      { ...expenses[1], date: '2026-02-31' },
+      { ...expenses[0], id: 'e5', date: '2026-07-18' },
+    ]
+    const summary = calculateGroupExecutiveSummary('g1', members, data, [])
+    expect(summary).toMatchObject({
+      expenseCount: 3,
+      totalExpenses: 150,
+      firstExpenseDate: '2026-07-18',
+      lastExpenseDate: '2026-07-18',
+    })
+    expect(calculateGroupExecutiveSummary('g1', members, data.slice(0, 2), []).firstExpenseDate).toBeNull()
+  })
+
+  it('keeps all members tied for the highest total amount', () => {
+    const data = [{ ...expenses[0], amount: 30 }, expenses[1]]
+    const summary = calculateGroupExecutiveSummary('g1', members, data, [])
+
+    expect(summary.topPayerByAmount).toEqual({ memberIds: ['anna', 'bert'], value: 30 })
   })
 
   it('returns a safe empty summary with no data', () => {

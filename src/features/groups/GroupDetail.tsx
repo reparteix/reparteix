@@ -305,11 +305,8 @@ export function GroupDetail() {
       </div>
 
       {/* Tabs */}
-      <Tabs defaultValue="summary" className="flex-1 flex flex-col min-h-0">
+      <Tabs defaultValue="expenses" className="flex-1 flex flex-col min-h-0">
         <TabsList className="w-full shrink-0">
-          <TabsTrigger value="summary" className="flex-1">
-            Resum
-          </TabsTrigger>
           <TabsTrigger value="expenses" className="flex-1">
             Despeses
           </TabsTrigger>
@@ -319,11 +316,11 @@ export function GroupDetail() {
           <TabsTrigger value="settlements" className="flex-1">
             Pagaments
           </TabsTrigger>
+          <TabsTrigger value="summary" className="flex-1">
+            Resum
+          </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="summary" className="flex-1 overflow-y-auto min-h-0 pb-4">
-          <GroupExecutiveSummary group={group} />
-        </TabsContent>
         <TabsContent value="expenses" className="flex-1 overflow-y-auto min-h-0 pb-4">
           <ExpenseList group={group} />
         </TabsContent>
@@ -334,6 +331,9 @@ export function GroupDetail() {
         </TabsContent>
         <TabsContent value="settlements" className="flex-1 overflow-y-auto min-h-0 pb-4">
           <SettlementList group={group} />
+        </TabsContent>
+        <TabsContent value="summary" className="flex-1 overflow-y-auto min-h-0 pb-4">
+          <GroupExecutiveSummary group={group} />
         </TabsContent>
       </Tabs>
       </div>

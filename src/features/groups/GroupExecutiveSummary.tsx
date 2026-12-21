@@ -1,6 +1,7 @@
 import { CalendarRange, CreditCard, ReceiptText, Wallet } from 'lucide-react'
 import type { Group } from '@/domain/entities'
-import { calculateGroupExecutiveSummary } from '@/domain/services'
+import { calculateGroupExecutiveSummary, type GroupSummaryLeader } from '@/domain/services'
+import { parseCalendarDate } from '@/domain/services/calendar-date'
 import { formatMoney } from '@/lib/number-format'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { useStore } from '@/store'
@@ -13,26 +14,37 @@ const dateFormatter = new Intl.DateTimeFormat('ca-ES', {
   day: 'numeric',
   month: 'short',
   year: 'numeric',
+  timeZone: 'UTC',
 })
 
+const listFormatter = new Intl.ListFormat('ca-ES', { type: 'conjunction' })
+
 function formatDate(date: string): string {
-  return dateFormatter.format(new Date(date))
+  const parsed = parseCalendarDate(date)
+  return parsed ? dateFormatter.format(parsed) : 'Sense data'
 }
 
 function formatDateRange(start: string | null, end: string | null): string {
-  if (!start || !end) return 'Sense període encara'
+  if (!start || !end) return 'Sense data'
   if (start === end) return formatDate(start)
   return `${formatDate(start)} – ${formatDate(end)}`
 }
 
 function pluralizeExpense(count: number): string {
-  return `${count} despesa${count === 1 ? '' : 'es'}`
+  return count === 1 ? '1 despesa' : `${count} despeses`
 }
 
 export function GroupExecutiveSummary({ group }: GroupExecutiveSummaryProps) {
   const { expenses, payments } = useStore()
   const activeMembers = group.members.filter((member) => !member.deleted)
-  const memberById = new Map(activeMembers.map((member) => [member.id, member]))
+  const memberById = new Map(group.members.map((member) => [member.id, member]))
+  const leadersText = (leader: GroupSummaryLeader | null, label: string, value: (n: number) => string) => {
+    if (!leader) return null
+    const names = leader.memberIds.map((id) => memberById.get(id)?.name ?? 'Desconegut')
+    const namesText = listFormatter.format(names)
+    const suffix = names.length > 1 ? ' cadascú (empat)' : ''
+    return `${label}: ${namesText} — ${value(leader.value)}${suffix}.`
+  }
 
   const summary = calculateGroupExecutiveSummary(
     group.id,
@@ -54,15 +66,7 @@ export function GroupExecutiveSummary({ group }: GroupExecutiveSummaryProps) {
     )
   }
 
-  const topPayerByAmount = summary.topPayerByAmount
-    ? memberById.get(summary.topPayerByAmount.memberId)
-    : null
-
-  const topPayerByCount = summary.topPayerByCount
-    ? memberById.get(summary.topPayerByCount.memberId)
-    : null
-
-  const statusText = summary.outstandingBalanceTotal > 0.01
+  const statusText = summary.outstandingBalanceTotal > 0
     ? `Queden ${formatMoney(summary.outstandingBalanceTotal, group.currency)} per quadrar entre membres.`
     : 'El grup està quadrat: ara mateix no hi ha saldo pendent.'
 
@@ -85,12 +89,8 @@ export function GroupExecutiveSummary({ group }: GroupExecutiveSummaryProps) {
   ]
 
   const insights = [
-    topPayerByAmount && summary.topPayerByAmount
-      ? `${topPayerByAmount.name} és qui més ha avançat: ${formatMoney(summary.topPayerByAmount.value, group.currency)}.`
-      : null,
-    topPayerByCount && summary.topPayerByCount
-      ? `${topPayerByCount.name} ha registrat més despeses: ${pluralizeExpense(summary.topPayerByCount.value)}.`
-      : null,
+    leadersText(summary.topPayerByAmount, 'Més diners avançats', (amount) => formatMoney(amount, group.currency)),
+    leadersText(summary.topPayerByCount, 'Més despeses pagades', pluralizeExpense),
   ].filter(Boolean)
 
   return (

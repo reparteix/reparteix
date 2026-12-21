@@ -11,6 +11,11 @@ export interface Settlement {
   amount: number
 }
 
+/** Total amount to actually transfer, using the same settlement list as the UI. */
+export function getSettlementTotal(settlements: readonly Settlement[]): number {
+  return settlements.reduce((cents, settlement) => cents + Math.round(settlement.amount * 100), 0) / 100
+}
+
 /**
  * Compute the share owed by each member for a given expense.
  * Returns a map of memberId → share amount.

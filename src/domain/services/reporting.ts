@@ -1,8 +1,9 @@
 import type { Expense, Payment } from '../entities'
-import { calculateBalances } from './balances'
+import { calculateBalances, calculateSettlements, getSettlementTotal } from './balances'
+import { parseCalendarDate } from './calendar-date'
 
 export interface GroupSummaryLeader {
-  memberId: string
+  memberIds: string[]
   value: number
 }
 
@@ -45,15 +46,11 @@ export function calculateGroupExecutiveSummary(
 
   const sortedExpenseDates = activeExpenses
     .map((expense) => expense.date)
-    .filter(Boolean)
+    .filter((date) => parseCalendarDate(date) !== null)
     .sort((left, right) => left.localeCompare(right))
 
   const balances = calculateBalances(memberIds, activeExpenses, activePayments)
-  const outstandingBalanceTotal = roundMoney(
-    balances
-      .filter((balance) => balance.total > 0.01)
-      .reduce((sum, balance) => sum + balance.total, 0),
-  )
+  const outstandingBalanceTotal = getSettlementTotal(calculateSettlements(balances))
 
   const paidAmountByMember = new Map<string, number>()
   const paidCountByMember = new Map<string, number>()
@@ -85,9 +82,11 @@ export function calculateGroupExecutiveSummary(
 function getTopLeader(values: Map<string, number>): GroupSummaryLeader | null {
   let leader: GroupSummaryLeader | null = null
 
-  for (const [memberId, value] of values.entries()) {
+  for (const [memberId, value] of values) {
     if (!leader || value > leader.value) {
-      leader = { memberId, value }
+      leader = { memberIds: [memberId], value }
+    } else if (value === leader.value) {
+      leader.memberIds.push(memberId)
     }
   }
 
