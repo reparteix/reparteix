@@ -21,6 +21,8 @@ import {
 import { getLocalDeviceIdentity, needsDeviceLabelSetup } from '@/lib/device-identity'
 import { formatMoney } from '@/lib/number-format'
 
+const HAS_HAD_GROUP_KEY = 'reparteix:has-had-group:v1'
+
 export function GroupList() {
   const { groups, groupTotals, loadGroups, addGroup, deleteGroup, importGroup } = useStore()
   const hasPendingDeviceSetup = needsDeviceLabelSetup(getLocalDeviceIdentity())
@@ -31,9 +33,11 @@ export function GroupList() {
   const [showArchived, setShowArchived] = useState(false)
   const [openGroupMenuId, setOpenGroupMenuId] = useState<string | null>(null)
   const [deleteGroupId, setDeleteGroupId] = useState<string | null>(null)
-  const [onboardingCompleted] = useState(() => {
+  const [groupsLoaded, setGroupsLoaded] = useState(false)
+  const [hideOnboarding, setHideOnboarding] = useState(() => {
     try {
-      return localStorage.getItem(ONBOARDING_COMPLETED_KEY) === 'true'
+      return localStorage.getItem(ONBOARDING_COMPLETED_KEY) === 'true' ||
+        localStorage.getItem(HAS_HAD_GROUP_KEY) === 'true'
     } catch {
       return false
     }
@@ -43,7 +47,7 @@ export function GroupList() {
   const navigate = useNavigate()
 
   useEffect(() => {
-    loadGroups()
+    void loadGroups().then(() => setGroupsLoaded(true))
   }, [loadGroups])
 
   useEffect(() => {
@@ -97,6 +101,16 @@ export function GroupList() {
   const activeGroups = groups.filter((g) => !g.archived)
   const archivedGroups = groups.filter((g) => g.archived)
   const hasGroups = groups.length > 0
+  if (hasGroups && !hideOnboarding) setHideOnboarding(true)
+
+  useEffect(() => {
+    if (!hasGroups) return
+    try {
+      localStorage.setItem(HAS_HAD_GROUP_KEY, 'true')
+    } catch {
+      // The assistant remains hidden for this mount if storage is unavailable.
+    }
+  }, [hasGroups])
   const groupPendingDeletion = deleteGroupId ? groups.find((group) => group.id === deleteGroupId) : null
 
   const renderGroupCard = (group: (typeof groups)[number]) => {
@@ -327,16 +341,6 @@ export function GroupList() {
                       <Plus className="h-4 w-4 mr-1" />
                       Nou grup
                     </Button>
-                    {!onboardingCompleted && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => navigate('/onboarding')}
-                        className="gap-1.5"
-                      >
-                        Començar en 1 minut
-                      </Button>
-                    )}
                     <Button
                       variant="outline"
                       size="sm"
@@ -441,6 +445,15 @@ export function GroupList() {
                     <Plus className="h-4 w-4 mr-1" />
                     Crear grup
                   </Button>
+                  {groupsLoaded && !hideOnboarding && (
+                    <Button
+                      variant="secondary"
+                      onClick={() => navigate('/onboarding')}
+                      className="w-full"
+                    >
+                      Començar en 1 minut
+                    </Button>
+                  )}
                   <Button
                     variant="outline"
                     onClick={() => fileInputRef.current?.click()}
