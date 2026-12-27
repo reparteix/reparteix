@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, Check, Share2, Wallet, CircleAlert } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import type { Group } from '../../domain/entities'
-import type { Settlement } from '../../domain/services/balances'
+import { getSettlementTotal, type Settlement } from '../../domain/services/balances'
 import { useStore } from '../../store'
 import {
   calculateBalances,
@@ -62,7 +62,7 @@ export function BalanceView({ group }: BalanceViewProps) {
     .filter((e) => !e.deleted)
     .reduce((sum, e) => sum + e.amount, 0)
 
-  const totalToSettle = netting.minimized.reduce((sum, settlement) => sum + settlement.amount, 0)
+  const totalToSettle = getSettlementTotal(netting.minimized)
 
   const peopleToPay = new Set(netting.minimized.map((settlement) => settlement.fromId)).size
 

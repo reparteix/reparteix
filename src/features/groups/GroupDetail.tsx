@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { useStore } from '../../store'
 import { ExpenseList } from '../expenses/ExpenseList'
 import { SettlementList } from '../settlements/SettlementList'
+import { GroupExecutiveSummary } from './GroupExecutiveSummary'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -315,6 +316,9 @@ export function GroupDetail() {
           <TabsTrigger value="settlements" className="flex-1">
             Pagaments
           </TabsTrigger>
+          <TabsTrigger value="summary" className="flex-1">
+            Resum
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="expenses" className="flex-1 overflow-y-auto min-h-0 pb-4">
@@ -327,6 +331,9 @@ export function GroupDetail() {
         </TabsContent>
         <TabsContent value="settlements" className="flex-1 overflow-y-auto min-h-0 pb-4">
           <SettlementList group={group} />
+        </TabsContent>
+        <TabsContent value="summary" className="flex-1 overflow-y-auto min-h-0 pb-4">
+          <GroupExecutiveSummary group={group} />
         </TabsContent>
       </Tabs>
       </div>
