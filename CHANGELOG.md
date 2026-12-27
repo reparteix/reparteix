@@ -1,3 +1,10 @@
+## [1.52.3](https://github.com/reparteix/reparteix/compare/v1.52.2...v1.52.3) (2026-12-27)
+
+
+### Bug Fixes
+
+* show quick-start assistant only on first use ([49fd03c](https://github.com/reparteix/reparteix/commit/49fd03c90a11ffb59eb2db18d313828281463c3c))
+
 ## [1.52.2](https://github.com/reparteix/reparteix/compare/v1.52.1...v1.52.2) (2026-12-21)
 
 
