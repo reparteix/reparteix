@@ -19,6 +19,7 @@ import {
   Power,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { LanPermission } from './LanPermission'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -545,6 +546,8 @@ export function SyncPanel({ groupId, embedded = false, onActiveStateChange }: Sy
               Aquesta contrasenya xifra i protegeix les dades del grup mentre es sincronitzen entre dispositius.
             </p>
           </div>
+
+          <LanPermission />
 
           <div className="space-y-3">
             <p className="text-base font-semibold">Com funciona?</p>

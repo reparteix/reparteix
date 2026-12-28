@@ -9,6 +9,7 @@ import {
   Share2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { LanPermission } from './LanPermission'
 import {
   Card,
   CardContent,
@@ -285,6 +286,8 @@ export function SyncFromUrl() {
               )}
               {sync.state === 'error' && (
                 <>
+                  <LanPermission />
+
                   <Button variant="outline" className="w-full" onClick={handleRetry}>
                     <RefreshCw className="h-4 w-4 mr-2" />
                     Tornar a intentar

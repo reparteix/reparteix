@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Monitor, Moon, Settings2, Smartphone, Sun, Wifi } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
+import { LanPermission } from './LanPermission'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -256,6 +257,8 @@ function SyncPreferencesCard() {
         <p className="text-sm text-muted-foreground">
           Configura el servidor de signaling i els servidors STUN si vols fer servir infraestructura pròpia o provar un entorn diferent.
         </p>
+
+        <LanPermission />
 
         <div className="space-y-1.5">
           <Label htmlFor="peer-host">PeerJS host</Label>
