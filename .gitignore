@@ -23,3 +23,6 @@ coverage
 *.njsproj
 *.sln
 *.sw?
+
+# Built ChatGPT directory package
+dist-chatgpt/

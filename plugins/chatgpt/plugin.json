@@ -1,0 +1,6 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "reparteix",
+  "version": "0.1.0",
+  "description": "Split shared expenses, see who owes whom, and open the result in Reparteix to save it without an account."
+}

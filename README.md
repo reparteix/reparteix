@@ -74,6 +74,12 @@ L'arxiu `src/sdk.ts` exporta un objecte `reparteix` amb totes les operacions de 
 
 La [CLI instal·lable](cli/README.md) reutilitza l’SDK i el protocol WebRTC de la webapp. Pot gestionar grups i moviments, exportar/importar còpies i incorporar un dispositiu a un grup existent amb el mateix enllaç de sincronització.
 
+### Des de ChatGPT
+
+El [paquet per al directori](plugins/chatgpt/README.md) pot preparar un repartiment amb
+les dades del xat i obrir-lo a Reparteix perquè l’usuari el revisi i el desi.
+No afegeix cap servei ni accedeix als grups que ja tens.
+
 ### Sincronització P2P
 
 Sincronització privada entre dispositius, sense backend propi:
