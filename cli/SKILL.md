@@ -1,7 +1,6 @@
 ---
 name: reparteix-cli
 description: Manage shared expenses in Reparteix from the terminal. Use for groups, participants, shared expenses, recorded payments, balances, JSON backups and WebRTC sync with the Reparteix web app.
-metadata: {"openclaw":{"requires":{"bins":["reparteix"]}}}
 ---
 
 # Reparteix CLI
