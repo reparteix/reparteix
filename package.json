@@ -12,7 +12,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "preview": "vite preview",
-    "build:cli": "vite build --config vite.cli.config.ts"
+    "build:cli": "vite build --config vite.cli.config.ts && node -e \"require('node:fs').copyFileSync('SKILL.md', 'cli/dist/SKILL.md')\""
   },
   "dependencies": {
     "@radix-ui/react-alert-dialog": "^1.2.1",

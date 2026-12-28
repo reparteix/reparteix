@@ -13,8 +13,7 @@
   "files": [
     "reparteix.mjs",
     "dist",
-    "README.md",
-    "SKILL.md"
+    "README.md"
   ],
   "dependencies": {
     "fake-indexeddb": "6.2.8",

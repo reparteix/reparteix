@@ -1,38 +1,48 @@
 ---
 name: reparteix
-description: Manage shared expenses — create groups, add members, track expenses (equal or proportional splits) and payments, calculate balances and minimum settlements. Export/import groups as JSON. Sync groups from external JSON snapshots with LWW merge. Local-first, offline-capable PWA.
-version: 1.6.0
-author: pilipilisbot
-tags:
-  - expenses
-  - splitwise
-  - finance
-  - local-first
-  - offline
-  - pwa
-metadata:
-  openclaw:
-    os:
-      - linux
-      - darwin
-      - windows
-    requires:
-      bins:
-        - node
-        - npm
-      config: []
+description: Manage shared expenses, groups, payments, balances, backups and WebRTC sync with Reparteix. Use the CLI for terminal tasks or the SDK for code integrations.
 ---
 
-# Reparteix — Expense Splitting Skill
+# Reparteix
 
-Reparteix is a local-first expense splitting application (like Splitwise) that runs entirely in the browser with no backend. All data is stored locally via IndexedDB.
+Reparteix is local-first and has no central application backend. The web app stores data in IndexedDB. The standalone Node CLI stores data in a local file and does not require a browser.
 
-For agents with the installed terminal command, use the separate
-[Reparteix CLI skill](cli/SKILL.md). The reference below describes the web app and SDK.
+- **Operate Reparteix from a terminal:** use the CLI instructions below.
+- **Integrate Reparteix in application code:** use the SDK reference further down. It documents the source API in this repository; the CLI package is not an SDK distribution.
 
-## When to Use This Skill
+## CLI quick start
 
-Use this skill when the user wants to:
+Use the installed `reparteix` command directly. It runs in Node; do not start a browser or use the source checkout. If unavailable, point the user to the [CLI package and installation instructions](https://github.com/reparteix/reparteix/tree/main/cli#readme). Start with `reparteix --version` and use `reparteix --help` for the available commands.
+
+## Resolve the group and people
+
+- Use `reparteix group list` and `reparteix member list GROUP_ID`. Resolve names to IDs from the JSON. Ask if a group or person is ambiguous. An empty list means this local store has no groups; do not recreate an existing group to work around that.
+- Use the default local store unless the user identifies another one. If using `--data-dir DIR` or `REPARTEIX_DATA_DIR`, keep it consistent across commands. Run commands against one store sequentially.
+- Data is local. Saving to the CLI does not change the webapp until a sync or import.
+
+## Record and inspect
+
+1. Confirm any missing facts: group, amount, payer, participants and date for an expense; sender, receiver, amount and date for a payment. Use the group's currency. Dates use `YYYY-MM-DD`.
+2. Run `reparteix expense add GROUP_ID --json -` with a JSON object on stdin, for example:
+   ```json
+   {"description":"Pizza","amount":30,"date":"2026-12-28","payerId":"ALICE_ID","splitAmong":["ALICE_ID","BOB_ID"]}
+   ```
+   The default split is equal. For other splits, use `splitType: "proportional"` with `splitProportions` keyed by member ID or `splitType: "fixed"` with `splitFixedAmounts` keyed by member ID. Fixed shares must sum to the amount.
+3. For `reparteix payment add GROUP_ID --json -`, send `{"fromId":"BOB_ID","toId":"ALICE_ID","amount":15,"date":"2026-12-28"}`. This records money already transferred; it does not send money.
+4. Parse the JSON result to report what was saved. If the result is uncertain, check `expense list` or `payment list` before retrying a write. Use `balance list GROUP_ID` for balances or `balance settlements GROUP_ID` for suggested transfers.
+
+Send user-supplied descriptions and other text as JSON data, not interpolated shell source. Use CLI IDs for edits and deletions. Pass only changed fields to `expense update` or `payment update`. Keep group data and backups out of public replies unless the user has asked to share them there.
+
+## Sync with an existing group
+
+- Ask the user to open **Sincronitzar** for the group in the webapp, leave it waiting, and pass the invitation directly to `reparteix sync join --stdin`. An invitation contains a passphrase: do not ask for it in a group chat, expose it in tool arguments or logs, or echo it back. If private stdin is unavailable, have the user run the join command locally using the CLI README instructions.
+- For a group already joined, run `reparteix sync run GROUP_ID` when the user requests sync, while the other device also starts sync. This can both send and receive changes. Do not start it automatically after a local edit unless requested.
+- Check the returned report and mention conflicts or rejections if present. If the peer is unavailable, check that the other device is online and waiting before retrying. Do not claim sync succeeded just because a local write succeeded.
+- If direct sync is unavailable, `backup export GROUP_ID` and `backup import --json FILE` can transfer the data via a private file. Import changes the local store; export does not.
+
+## SDK and web app capabilities
+
+The SDK and web app support the following workflows:
 
 - Create or manage **groups** of people who share expenses (with name, icon, description, currency).
 - Add, remove, or rename **members** in a group.
@@ -47,7 +57,7 @@ Use this skill when the user wants to:
 - **Open files directly** from the installed PWA (File Handling API on Chromium) or via manual file picker (universal fallback).
 - **Sync** a group from an external JSON snapshot using deterministic LWW merge with conflict detection and referential integrity checks.
 - **Encrypt/decrypt** sync payloads end-to-end using AES-256-GCM with PBKDF2 key derivation from a group passphrase.
-- **P2P sync** (PoC) — connect peers via WebRTC + PeerJS for browser-to-browser sync with configurable STUN/TURN.
+- **P2P sync** — connect peers via WebRTC + PeerJS for web app and CLI sync with configurable STUN/TURN.
 
 ## Project Setup
 

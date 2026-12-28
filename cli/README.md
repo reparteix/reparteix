@@ -31,9 +31,9 @@ Both peers must be online at the same time. This uses the same public PeerJS sig
 
 ## Script or agent use
 
-The tarball includes a portable [Agent Skill](SKILL.md) with no agent-specific
-metadata or tool dependencies. Add `SKILL.md` to your agent's skill directory
-under `reparteix-cli/` using that agent's instructions. If it does not load
+The tarball includes a generated copy of the root [Agent Skill](../SKILL.md) at
+`dist/SKILL.md`, with no agent-specific metadata or tool dependencies. Add
+`SKILL.md` to your agent's skill directory under `reparteix/` using that agent's instructions. If it does not load
 skills, give it the same file as instructions. The only runtime requirement for
 the agent is terminal access to `reparteix` (check with `reparteix --version`).
 Installing the CLI does not configure any agent.
