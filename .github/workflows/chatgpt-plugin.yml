@@ -1,0 +1,44 @@
+name: ChatGPT directory package
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/chatgpt-plugin.yml'
+      - 'plugins/chatgpt/**'
+      - 'scripts/build-chatgpt-plugin.mjs'
+      - 'scripts/prepare-reparteix.ts'
+      - 'scripts/verify-chatgpt-package.mjs'
+      - 'references/**'
+      - 'public/pwa-192x192.png'
+      - 'src/agent/**'
+      - 'src/domain/**'
+      - 'SKILL.md'
+      - 'package*.json'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx vitest run src/agent/handoff.test.ts
+      - run: npm run build:chatgpt
+      - name: Verify the canonical skill in the package
+        run: |
+          python3 -m zipfile -e dist-chatgpt/reparteix-chatgpt.zip "$RUNNER_TEMP/reparteix-plugin"
+          cmp SKILL.md "$RUNNER_TEMP/reparteix-plugin/skills/reparteix/SKILL.md"
+          diff -r references "$RUNNER_TEMP/reparteix-plugin/skills/reparteix/references"
+          node scripts/verify-chatgpt-package.mjs "$RUNNER_TEMP/reparteix-plugin"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reparteix-chatgpt
+          path: dist-chatgpt/reparteix-chatgpt.zip
+          if-no-files-found: error

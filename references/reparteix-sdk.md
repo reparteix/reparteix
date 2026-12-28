@@ -1,0 +1,412 @@
+# Reparteix SDK
+
+Requires the source checkout or an integration with the SDK; this is not part of the chat helper.
+
+## SDK and web app capabilities
+
+The SDK and web app support the following workflows:
+
+- Create or manage **groups** of people who share expenses (with name, icon, description, currency).
+- Add, remove, or rename **members** in a group.
+- Record **expenses** (who paid, how much, split equally or proportionally among whom, optional receipt image).
+- Record **payments** (settlements between members).
+- **Calculate balances** — see who owes whom.
+- **Suggest settlement transfers** — simplify transfers without guaranteeing the fewest possible.
+- **Compare naive vs optimized netting** — see how many transfers are saved by debt minimization.
+- **Archive or unarchive** a group — make it read-only while preserving all historical data.
+- **Export** a group to a versioned `.reparteix.json` file for backup or migration.
+- **Import** a group from a `.reparteix.json` file (new envelope format) or from the legacy JSON format (backward compatible). Uses Last-Write-Wins conflict resolution.
+- **Open files directly** from the installed PWA (File Handling API on Chromium) or via manual file picker (universal fallback).
+- **Sync** a group from an external JSON snapshot using deterministic LWW merge with conflict detection and referential integrity checks.
+- **Encrypt/decrypt** sync payloads end-to-end using AES-256-GCM with PBKDF2 key derivation from a group passphrase.
+- **P2P sync** — connect peers via WebRTC + PeerJS for web app and CLI sync with configurable STUN/TURN.
+
+## Project Setup
+
+```bash
+# Install dependencies
+npm install
+
+# Run the development server
+npm run dev
+
+# Build for production
+npm run build
+
+# Run linter
+npm run lint
+
+# Run tests
+npm run test
+```
+
+## Architecture Overview
+
+```
+src/
+  domain/
+    entities/       # Zod schemas and TypeScript types
+    services/       # Pure business logic (balances, settlements, crypto)
+  infra/
+    db/             # Dexie (IndexedDB) database
+    sync/           # P2P sync infrastructure (PeerJS, protocol, config)
+  features/         # React UI feature modules
+  hooks/            # React hooks (useSync, useTheme, useFileHandler)
+  store/            # Zustand global state
+  sdk.ts            # Headless SDK — the main programmatic API
+```
+
+The headless SDK (`src/sdk.ts`) is the primary entry point for all operations. It wraps IndexedDB persistence and exposes a clean async API.
+
+### P2P Sync Architecture
+
+The sync system enables browser-to-browser synchronization without a backend:
+
+- **Transport**: WebRTC data channels via PeerJS (`src/infra/sync/peer-manager.ts`)
+- **Encryption**: AES-256-GCM + PBKDF2 key derivation (`src/domain/services/crypto.ts`)
+- **Protocol**: Typed messages validated with Zod (`src/infra/sync/protocol.ts`)
+- **Config**: Configurable PeerJS/STUN/TURN endpoints (`src/infra/sync/config.ts`)
+- **Session**: Full sync orchestrator (`src/infra/sync/sync-session.ts`)
+- **UI**: SyncPanel component in GroupSettings (`src/features/groups/SyncPanel.tsx`)
+- If the direct channel times out or closes before opening, the sync panel and link page suggest checking the Android browser’s Nearby devices permission for connections on the same Wi-Fi.
+- **Hook**: `useSync` React hook (`src/hooks/useSync.ts`)
+
+## SDK API Reference
+
+Import the SDK:
+
+```typescript
+import { reparteix } from './src/sdk'
+```
+
+### Groups
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `listGroups` | `() => Promise<Group[]>` | List all non-deleted groups (includes archived) |
+| `getGroup` | `(id: string) => Promise<Group \| undefined>` | Get a group by ID |
+| `createGroup` | `(name: string, currency?: string) => Promise<Group>` | Create a new group (default currency: `"EUR"`) |
+| `updateGroup` | `(id: string, updates: { name?, description?, icon?, currency? }) => Promise<Group>` | Update group metadata. Throws if the group is archived |
+| `deleteGroup` | `(id: string) => Promise<void>` | Soft-delete a group |
+| `archiveGroup` | `(id: string) => Promise<void>` | Archive a group — makes it read-only, preserves all data |
+| `unarchiveGroup` | `(id: string) => Promise<void>` | Unarchive a group — restores full write access |
+
+### Members
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `addMember` | `(groupId: string, name: string) => Promise<Member>` | Add a member to a group |
+| `renameMember` | `(groupId: string, memberId: string, newName: string) => Promise<void>` | Rename a member |
+| `removeMember` | `(groupId: string, memberId: string) => Promise<void>` | Soft-delete a member (throws if they have expenses or payments) |
+
+### Expenses
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `listExpenses` | `(groupId: string) => Promise<Expense[]>` | List non-deleted expenses for a group |
+| `listExpenseTotalsByGroup` | `() => Promise<Record<string, number>>` | Map of groupId → total expense amount (all groups) |
+| `addExpense` | `(expense: { groupId, description, amount, payerId, splitAmong, date, splitType?, splitProportions?, splitFixedAmounts?, receiptImage? }) => Promise<Expense>` | Add an expense |
+| `updateExpense` | `(expense: Expense) => Promise<Expense>` | Update an existing expense |
+| `deleteExpense` | `(id: string) => Promise<void>` | Soft-delete an expense |
+
+### Payments
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `listPayments` | `(groupId: string) => Promise<Payment[]>` | List non-deleted payments for a group |
+| `addPayment` | `(payment: { groupId, fromId, toId, amount, date }) => Promise<Payment>` | Record a payment |
+| `deletePayment` | `(id: string) => Promise<void>` | Soft-delete a payment |
+
+### Balances & Settlements
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `getBalances` | `(groupId: string) => Promise<Balance[]>` | Net balance per member (positive = owed, negative = owes) |
+| `getSettlements` | `(groupId: string) => Promise<Settlement[]>` | Suggested transfers to settle debts |
+| `getNetting` | `(groupId: string) => Promise<NettingResult>` | Direct vs greedy suggested settlements with comparison stats |
+
+### Import / Export
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `exportGroup` | `(groupId: string) => Promise<ReparteixExportV1>` | Export a group with all its expenses and payments as a `ReparteixExportV1` envelope (`.reparteix.json`) |
+| `importGroup` | `(raw: unknown) => Promise<Group>` | Import a group from a `ReparteixExportV1` envelope or legacy `GroupExport`. Auto-detects format, validates with Zod, uses LWW for ID collisions, runs in a single transaction |
+
+### Sync
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `sync.applyGroupJson` | `(raw: unknown) => Promise<SyncReport>` | Apply an incoming `SyncEnvelopeV1` to the local database. LWW merge, conflict detection, referential integrity checks, Dexie transaction |
+| `sync.previewGroupJson` | `(raw: unknown) => Promise<SyncReport>` | Same as `applyGroupJson` but performs no writes — useful for showing a diff before confirming |
+
+### Crypto (app-level encryption)
+
+| Function | Signature | Description |
+|----------|-----------|-------------|
+| `encryptSyncPayload` | `(passphrase: string, data: string) => Promise<EncryptedPayload>` | Encrypt a JSON string end-to-end using AES-256-GCM with PBKDF2 key derivation |
+| `decryptSyncPayload` | `(passphrase: string, encrypted: EncryptedPayload) => Promise<string>` | Decrypt an encrypted payload using the group passphrase |
+| `deriveGroupKey` | `(passphrase: string, salt: Uint8Array) => Promise<CryptoKey>` | Derive an AES-256-GCM key from a passphrase and salt |
+| `generateSalt` | `() => Uint8Array` | Generate a cryptographically random 16-byte salt |
+
+### P2P Sync Infrastructure (`src/infra/sync/`)
+
+| Module | Description |
+|--------|-------------|
+| `config.ts` | `SyncConfig` type, `DEFAULT_SYNC_CONFIG` (public PeerJS + Google STUN), `createSyncConfig()` for overrides |
+| `protocol.ts` | 5 message types (hello, request-sync, sync-data, sync-ack, error) as Zod discriminated union |
+| `peer-manager.ts` | PeerJS wrapper: `createPeerManager()` for WebRTC connection lifecycle |
+| `sync-session.ts` | Full sync orchestrator: `createSyncSession()` handles encryption, protocol, and merge |
+
+## Domain Entities
+
+### Group
+
+```typescript
+{
+  id: string
+  name: string          // min 1 character
+  description?: string  // optional description
+  icon?: string         // optional emoji icon, e.g. "🍕"
+  currency: string      // e.g. "EUR" (default), "USD", "GBP"
+  members: Member[]
+  archived: boolean     // if true, group is read-only (no mutations allowed)
+  createdAt: string     // ISO 8601 datetime
+  updatedAt: string     // ISO 8601 datetime
+  deleted: boolean      // soft delete flag
+}
+```
+
+### Member
+
+```typescript
+{
+  id: string
+  name: string          // min 1 character
+  color: string         // hex color, e.g. "#6366f1"
+  createdAt: string
+  updatedAt: string
+  deleted: boolean
+}
+```
+
+### Expense
+
+```typescript
+{
+  id: string
+  groupId: string
+  description: string             // min 1 character
+  amount: number                  // positive
+  payerId: string                 // member ID who paid
+  splitAmong: string[]            // member IDs who share the cost (min 1)
+  splitType?: 'equal' | 'proportional' | 'fixed'  // defaults to equal
+  splitProportions?: Record<string, number>
+  splitFixedAmounts?: Record<string, number>  // memberId → fixed amount in group currency (only for fixed)
+  date: string                    // e.g. "2024-06-01"
+  receiptImage?: string           // base64-encoded image or URL
+  createdAt: string
+  updatedAt: string
+  deleted: boolean
+}
+```
+
+### Payment
+
+```typescript
+{
+  id: string
+  groupId: string
+  fromId: string        // member ID who pays
+  toId: string          // member ID who receives
+  amount: number        // positive
+  date: string
+  createdAt: string
+  updatedAt: string
+  deleted: boolean
+}
+```
+
+### Balance
+
+```typescript
+{
+  memberId: string
+  total: number         // positive = owed money, negative = owes money
+}
+```
+
+### Settlement
+
+```typescript
+{
+  fromId: string        // debtor member ID
+  toId: string          // creditor member ID
+  amount: number        // transfer amount
+}
+```
+
+### NettingResult
+
+```typescript
+{
+  naive: Settlement[]       // all pairwise debtor→creditor transfers
+  minimized: Settlement[]   // greedy suggested transfers
+  naiveCount: number        // number of naive transfers
+  minimizedCount: number    // number of greedy suggested transfers
+  savedTransfers: number    // naiveCount − minimizedCount
+  reductionPercent: number  // percentage reduction (0–100)
+}
+```
+
+### GroupExport (legacy)
+
+```typescript
+{
+  schemaVersion: 1
+  exportedAt: string    // ISO 8601 datetime
+  group: Group
+  expenses: Expense[]
+  payments: Payment[]
+}
+```
+
+### ReparteixExportV1
+
+```typescript
+{
+  format: 'reparteix-export'
+  version: 1
+  exportedAt: string     // ISO 8601 datetime
+  appVersion?: string    // app version at export time
+  data: {
+    groups: Group[]      // min 1
+    expenses: Expense[]
+    payments: Payment[]
+  }
+}
+```
+
+### SyncEnvelopeV1
+
+```typescript
+{
+  version: 1
+  source?: string       // optional origin/device identifier
+  exportedAt: string    // ISO 8601 datetime
+  group: Group
+  expenses: Expense[]
+  payments: Payment[]
+  meta?: {
+    mode?: 'snapshot' | 'patch'   // default: 'snapshot'
+  }
+}
+```
+
+### SyncReport
+
+```typescript
+{
+  created:  { groups: number; expenses: number; payments: number; members: number }
+  updated:  { groups: number; expenses: number; payments: number; members: number }
+  skipped:  { expenses: number; payments: number; members: number }
+  rejected: Array<{ entity: string; id?: string; reason: string }>
+  conflicts: Array<{ entity: string; id: string; reason: string }>
+}
+```
+
+## Example Workflow
+
+Here is a typical workflow to manage a group dinner expense:
+
+```typescript
+// 1. Create a group
+const group = await reparteix.createGroup('Sopar', 'EUR')
+
+// 2. Add members
+const anna = await reparteix.addMember(group.id, 'Anna')
+const bernat = await reparteix.addMember(group.id, 'Bernat')
+const carla = await reparteix.addMember(group.id, 'Carla')
+
+// 3. Record expenses
+await reparteix.addExpense({
+  groupId: group.id,
+  description: 'Pizza',
+  amount: 30,
+  payerId: anna.id,
+  splitAmong: [anna.id, bernat.id, carla.id],
+  date: '2024-06-01',
+})
+
+await reparteix.addExpense({
+  groupId: group.id,
+  description: 'Begudes',
+  amount: 15,
+  payerId: bernat.id,
+  splitAmong: [anna.id, bernat.id, carla.id],
+  date: '2024-06-01',
+})
+
+// 4. Check balances
+const balances = await reparteix.getBalances(group.id)
+// Anna: +15, Bernat: 0, Carla: -15
+
+// 5. Get suggested settlements
+const settlements = await reparteix.getSettlements(group.id)
+// e.g. [{ fromId: carla.id, toId: anna.id, amount: 15 }]
+
+// 6. Record a payment when someone settles up
+await reparteix.addPayment({
+  groupId: group.id,
+  fromId: carla.id,
+  toId: anna.id,
+  amount: 15,
+  date: '2024-06-02',
+})
+```
+
+## Important Conventions
+
+- **Language**: UI text is in Catalan, code (variables, functions, comments) is in English.
+- **Soft delete**: Entities are never physically removed — they are marked with `deleted: true`.
+- **Archived groups**: Groups marked with `archived: true` are read-only. All write operations (updateGroup, addMember, addExpense, addPayment, etc.) throw an error. Use `unarchiveGroup` to restore write access. Archived groups still appear in `listGroups` and can be fully consulted.
+- **IDs**: Generated with `crypto.randomUUID()`.
+- **Timestamps**: ISO 8601 format via `new Date().toISOString()`.
+- **Currency**: Group creation and currency changes validate codes supported by the runtime’s `Intl` API. New expenses, payments and fixed shares must respect that currency’s number of decimal places.
+- **Balances**: Positive means the member is owed money (creditor), negative means they owe (debtor).
+- **Settlements**: Greedy matching suggests transfers to settle balances without guaranteeing the fewest transfers. `getNetting` compares the direct and greedy suggestions; the latter is returned under the existing `minimized` field.
+- **Split types**: `equal` (default) divides the expense equally; `proportional` uses `splitProportions` weights; `fixed` uses amounts per participant in `splitFixedAmounts` that must total the expense.
+- **Import/Export**: New exports use `ReparteixExportV1` envelope (`format: 'reparteix-export'`, `version: 1`, `.reparteix.json` extension). Import auto-detects format: new envelope or legacy `GroupExport` (`schemaVersion: 1`). LWW (Last-Write-Wins by `updatedAt`) resolves ID collisions.
+- **File Handling API**: PWA manifest includes `file_handlers` for `.reparteix.json`. Installed PWA on Chromium can open files directly. Universal fallback via manual file picker.
+- **Sync**: `SyncEnvelopeV1` (version: 1) — deterministic LWW merge, per-item referential integrity validation, Dexie transaction. Conflicts (same timestamp, different payload) are recorded but local data is preserved.
+
+## Tech Stack
+
+| Layer | Technology |
+|-------|-----------|
+| Frontend | React 19 + TypeScript |
+| Build | Vite 8 |
+| Styles | TailwindCSS v4 |
+| Components | shadcn/ui (Radix UI + Lucide icons) |
+| State | Zustand 5 |
+| Persistence | Dexie 4 (IndexedDB) |
+| Validation | Zod v4 |
+| Routing | React Router v7 (HashRouter) |
+| PWA | vite-plugin-pwa (Workbox service worker) |
+| Tests | Vitest + @testing-library/jest-dom |
+| Releases | semantic-release (Conventional Commits) |
+| Deploy | GitHub Actions → GitHub Pages |
+| P2P Transport | PeerJS 1.x (WebRTC data channels) |
+| Encryption | WebCrypto API (AES-256-GCM + PBKDF2) |
+
+## Maintenance
+
+> **⚠️ This file must be kept up to date.**
+
+Every time the SDK API, domain entities, tech stack, or project conventions change, this skill file **must be updated** in the same PR or commit. Follow these rules:
+
+1. **Add new SDK methods** to the corresponding table in "SDK API Reference".
+2. **Update entity schemas** whenever fields are added, removed, or made optional.
+3. **Update the CLI examples** when command syntax or workflows change.
+4. **Sync with `README.md`** so both files reflect the same features.
+
+The same rule applies to `README.md`, `.github/copilot-instructions.md`, and the agent files under `.github/agents/`.
