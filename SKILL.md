@@ -442,11 +442,7 @@ Every time the SDK API, domain entities, tech stack, or project conventions chan
 
 1. **Add new SDK methods** to the corresponding table in "SDK API Reference".
 2. **Update entity schemas** whenever fields are added, removed, or made optional.
-3. **Bump the `version`** in the YAML frontmatter following semver:
-   - Patch (`x.y.Z`) — doc fixes, clarifications.
-   - Minor (`x.Y.0`) — new SDK methods or entity fields (non-breaking).
-   - Major (`X.0.0`) — breaking changes to the SDK or entities.
-4. **Update "When to Use This Skill"** if new user-facing capabilities are added.
-5. **Sync with `README.md`** — both files must reflect the same feature set.
+3. **Update the CLI examples** when command syntax or workflows change.
+4. **Sync with `README.md`** so both files reflect the same features.
 
 The same rule applies to `README.md`, `.github/copilot-instructions.md`, and the agent files under `.github/agents/`.
