@@ -19,8 +19,6 @@ export function formatMoney(value: number, currency = 'EUR', locale?: string): s
       {
         style: 'currency',
         currency,
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
       },
       locale,
     )

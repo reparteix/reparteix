@@ -1,6 +1,6 @@
 ---
 name: reparteix
-description: Manage shared expenses — create groups, add members, track expenses (equal or proportional splits) and payments, calculate balances and minimum settlements. Export/import groups as JSON. Sync groups from external JSON snapshots with LWW merge. Local-first, offline-capable PWA.
+description: Manage shared expenses — create groups, add members, track expenses (equal or proportional splits) and payments, calculate balances and suggest settlement transfers. Export/import groups as JSON. Sync groups from external JSON snapshots with LWW merge. Local-first, offline-capable PWA.
 version: 1.6.0
 author: pilipilisbot
 tags:
@@ -36,7 +36,7 @@ Use this skill when the user wants to:
 - Record **expenses** (who paid, how much, split equally or proportionally among whom, optional receipt image).
 - Record **payments** (settlements between members).
 - **Calculate balances** — see who owes whom.
-- **Calculate minimum settlements** — find the fewest transfers needed to settle all debts.
+- **Suggest settlement transfers** — simplify transfers without guaranteeing the fewest possible.
 - **Compare naive vs optimized netting** — see how many transfers are saved by debt minimization.
 - **Archive or unarchive** a group — make it read-only while preserving all historical data.
 - **Export** a group to a versioned `.reparteix.json` file for backup or migration.
@@ -146,7 +146,7 @@ import { reparteix } from './src/sdk'
 | Method | Signature | Description |
 |--------|-----------|-------------|
 | `getBalances` | `(groupId: string) => Promise<Balance[]>` | Net balance per member (positive = owed, negative = owes) |
-| `getSettlements` | `(groupId: string) => Promise<Settlement[]>` | Minimum transfers to settle all debts |
+| `getSettlements` | `(groupId: string) => Promise<Settlement[]>` | Suggested transfers to settle debts |
 | `getNetting` | `(groupId: string) => Promise<NettingResult>` | Naive vs minimized settlements with comparison stats |
 
 ### Import / Export
@@ -373,7 +373,7 @@ await reparteix.addExpense({
 const balances = await reparteix.getBalances(group.id)
 // Anna: +15, Bernat: 0, Carla: -15
 
-// 5. Get minimum settlements
+// 5. Get suggested settlements
 const settlements = await reparteix.getSettlements(group.id)
 // e.g. [{ fromId: carla.id, toId: anna.id, amount: 15 }]
 

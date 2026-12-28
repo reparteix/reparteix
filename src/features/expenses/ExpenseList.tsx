@@ -1,8 +1,9 @@
+import { moneyDigits, moneyStep } from '@/domain/services/money'
 import { useState, useRef, useEffect, useMemo } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Plus, Trash2, Camera, ImagePlus, X, Archive, ArchiveRestore, Pencil, Sparkles, Users, ArrowRight, Paperclip, MoreHorizontal, Copy } from 'lucide-react'
 import type { Group, Expense, ActivityEntry } from '../../domain/entities'
-import { computeExpenseShares, calculateBalances, isExpenseArchivable } from '../../domain/services/balances'
+import { computeExpenseShares, calculateBalances, isExpenseArchivable, validateExpenseMoney } from '../../domain/services/balances'
 import { useStore } from '../../store'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -199,12 +200,12 @@ export function ExpenseList({ group }: ExpenseListProps) {
   const activeMembers = group.members.filter((m) => !m.deleted)
 
   const memberIds = activeMembers.map((m) => m.id)
-  const balances = calculateBalances(memberIds, expenses, payments)
+  const balances = calculateBalances(memberIds, expenses, payments, group.currency)
 
   const activeExpenses = expenses.filter((e) => !e.archived)
   const archivedExpenses = expenses.filter((e) => e.archived)
   const visibleExpenses = showArchived ? archivedExpenses : activeExpenses
-  const archivableCount = activeExpenses.filter((e) => isExpenseArchivable(e, balances)).length
+  const archivableCount = activeExpenses.filter((e) => isExpenseArchivable(e, balances, group.currency)).length
   const expensePendingDeletion = deleteExpenseId ? expenses.find((expense) => expense.id === deleteExpenseId) : null
 
   useEffect(() => {
@@ -260,7 +261,7 @@ export function ExpenseList({ group }: ExpenseListProps) {
     if (archivingRef.current) return
     archivingRef.current = true
     setFeedback(null)
-    setArchiveIds(activeExpenses.filter((expense) => isExpenseArchivable(expense, balances)).map((expense) => expense.id))
+    setArchiveIds(activeExpenses.filter((expense) => isExpenseArchivable(expense, balances, group.currency)).map((expense) => expense.id))
     try {
       const count = await archiveAllSettledExpenses(group.id)
       if (count > 0) setFeedback({
@@ -372,14 +373,6 @@ export function ExpenseList({ group }: ExpenseListProps) {
       receiptImage: receiptImage ?? undefined,
     }
 
-    const computedShares = computeExpenseShares({
-      ...baseExpense,
-      id: editingExpenseId ?? '',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      archived: false,
-      deleted: false,
-    } as Expense)
 
     try {
       if (editingExpenseId) {
@@ -388,12 +381,11 @@ export function ExpenseList({ group }: ExpenseListProps) {
         await updateExpense({
           ...existing,
           ...baseExpense,
-          computedShares,
         })
         setHighlight({ id: existing.id, kind: 'edited' })
         setFeedback({ text: `«${baseExpense.description}» actualitzada.` })
       } else {
-        const newExpense = await addExpense({ ...baseExpense, computedShares })
+        const newExpense = await addExpense(baseExpense)
         setShowArchived(false)
         setHighlight({ id: newExpense.id, kind: 'added' })
         setFeedback({ text: `«${newExpense.description}» afegida.` })
@@ -461,16 +453,13 @@ export function ExpenseList({ group }: ExpenseListProps) {
     group.members.find((m) => m.id === id)?.color ?? '#6366f1'
 
   let validationError: string | null = null
-  if (splitType === 'fixed' && splitAmong.length > 0 && amount) {
-    const total = parseLocaleNumber(amount) || 0
-    const sum = splitAmong.reduce(
-      (s, id) => s + (parseLocaleNumber(fixedAmounts[id] ?? '0') || 0),
-      0,
-    )
-    if (sum > total + 0.01) {
-      validationError = `Els imports fixos (${formatMoney(sum, group.currency)}) superen el total (${formatMoney(total, group.currency)}).`
-    } else if (Math.abs(sum - total) > 0.01) {
-      validationError = `Els imports fixos han de sumar el total (${formatMoney(total, group.currency)}). Ara sumen ${formatMoney(sum, group.currency)}.`
+  if (amount && splitAmong.length > 0) {
+    try {
+      validateExpenseMoney({ amount: parseLocaleNumber(amount), splitAmong, ...buildCurrentSplitFields() }, group.currency)
+    } catch (error) {
+      validationError = error instanceof Error && error.message.startsWith('Fixed shares')
+        ? 'Els imports fixos han de sumar exactament el total.'
+        : `Comprova l’import i les quotes (${moneyDigits(group.currency)} decimals com a màxim per a ${group.currency}).`
     }
   }
 
@@ -490,7 +479,7 @@ export function ExpenseList({ group }: ExpenseListProps) {
           updatedAt: new Date().toISOString(),
           archived: false,
           deleted: false,
-        } as Expense)
+        } as Expense, group.currency)
       : null
 
   const getSplitLabel = (expense: Expense) => {
@@ -672,8 +661,8 @@ export function ExpenseList({ group }: ExpenseListProps) {
                           value={amount}
                           onChange={(e) => setAmount(e.target.value)}
                           placeholder="0,00"
-                          step="0.01"
-                          min="0.01"
+                          step={moneyStep(group.currency)}
+                          min={moneyStep(group.currency)}
                           className="flex-1"
                           required
                         />
@@ -806,7 +795,7 @@ export function ExpenseList({ group }: ExpenseListProps) {
                         </Label>
                         <span className={cn(
                           'text-xs font-medium',
-                          amount && Math.abs(splitAmong.reduce((s, id) => s + (parseLocaleNumber(fixedAmounts[id] ?? '0') || 0), 0) - (parseLocaleNumber(amount) || 0)) <= 0.01
+                          amount && !validationError
                             ? 'text-success'
                             : 'text-destructive',
                         )}>
@@ -820,7 +809,7 @@ export function ExpenseList({ group }: ExpenseListProps) {
                             type="text"
                             inputMode="decimal"
                             min="0"
-                            step="0.01"
+                            step={moneyStep(group.currency)}
                             value={fixedAmounts[id] ?? ''}
                             placeholder="0,00"
                             onChange={(e) =>

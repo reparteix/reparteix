@@ -422,3 +422,48 @@ describe('isExpenseArchivable', () => {
     expect(isExpenseArchivable(expense, balances)).toBe(false)
   })
 })
+
+describe('minor-unit conservation', () => {
+  it('assigns the extra cent by participant order, including for participants other than the payer', () => {
+    const expense = makeExpense({ amount: 10, payerId: 'payer', splitAmong: ['z', 'a', 'b'] })
+    expect(computeExpenseShares(expense)).toEqual({ z: 3.34, a: 3.33, b: 3.33 })
+    const balances = calculateBalances(['payer', 'z', 'a', 'b'], [expense], [])
+    expect(balances.map(b => b.total)).toEqual([10, -3.34, -3.33, -3.33])
+    const transfers = calculateSettlements(balances).map(makePayment)
+    expect(calculateBalances(['payer', 'z', 'a', 'b'], [expense], transfers).map(b => b.total))
+      .toEqual([0, 0, 0, 0])
+  })
+
+  it('settles one cent and conserves multiple expenses and prior payments', () => {
+    const tiny = makeExpense({ amount: 0.02, payerId: 'a', splitAmong: ['a', 'b'] })
+    expect(calculateSettlements(calculateBalances(['a', 'b'], [tiny], [])))
+      .toEqual([{ fromId: 'b', toId: 'a', amount: 0.01 }])
+    const expenses = [tiny, makeExpense({ amount: 10, payerId: 'a', splitAmong: ['a', 'b', 'c'] }),
+      makeExpense({ amount: 5, payerId: 'c', splitAmong: ['b', 'c'] })]
+    const payments = [makePayment({ amount: 3, fromId: 'b', toId: 'a' })]
+    const ids = ['a', 'b', 'c']
+    const balances = calculateBalances(ids, expenses, payments)
+    expect(balances.reduce((sum, b) => sum + Math.round(b.total * 100), 0)).toBe(0)
+    expect(calculateBalances(ids, expenses, [...payments, ...calculateSettlements(balances).map(makePayment)]).map(b => b.total))
+      .toEqual([0, 0, 0])
+  })
+
+  it('respects the minor unit of currencies with zero or three decimals', () => {
+    const yen = makeExpense({ amount: 1, payerId: 'b', splitAmong: ['a', 'b'] })
+    expect(computeExpenseShares(yen, 'JPY')).toEqual({ a: 1, b: 0 })
+    expect(calculateSettlements(calculateBalances(['a', 'b'], [yen], [], 'JPY'), 'JPY'))
+      .toEqual([{ fromId: 'a', toId: 'b', amount: 1 }])
+    expect(calculateSettlements([{ memberId: 'a', total: 0.001 }, { memberId: 'b', total: -0.001 }], 'KWD'))
+      .toEqual([{ fromId: 'b', toId: 'a', amount: 0.001 }])
+  })
+
+  it('allocates proportional remainders and handles legacy fixed mismatches without overwriting them', () => {
+    const proportion = makeExpense({ amount: 0.05, payerId: 'a', splitAmong: ['a', 'b'], splitType: 'proportional',
+      splitProportions: { a: 0.5, b: 1.5 } })
+    expect(computeExpenseShares(proportion)).toEqual({ a: 0.01, b: 0.04 })
+    const fixed = makeExpense({ amount: 10, payerId: 'a', splitAmong: ['a', 'b'], splitType: 'fixed',
+      splitFixedAmounts: { a: 3, b: 6 } })
+    expect(computeExpenseShares(fixed)).toEqual({ a: 3.33, b: 6.67 })
+    expect(fixed.splitFixedAmounts).toEqual({ a: 3, b: 6 })
+  })
+})

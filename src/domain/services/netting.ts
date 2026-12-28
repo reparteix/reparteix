@@ -1,5 +1,6 @@
 import type { Balance } from './balances'
-import { calculateSettlements, type Settlement } from './balances'
+import { calculateSettlements, settlementSides, type Settlement } from './balances'
+import { fromMinorUnits } from './money'
 
 export interface NettingResult {
   /** Naive settlements: each debtor pays each creditor proportionally. */
@@ -16,81 +17,31 @@ export interface NettingResult {
   reductionPercent: number
 }
 
-const EPSILON = 0.01
-
 function round2(n: number): number {
   return Math.round(n * 100) / 100
 }
 
-/**
- * Generate naive settlements where each debtor pays each creditor
- * proportionally to their share of total credit.
- * Uses integer-cent arithmetic with a two-pass matrix allocation
- * to guarantee exact conservation on both debtor and creditor sides.
- */
-export function naiveSettlements(balances: Balance[]): Settlement[] {
-  const creditors: { id: string; amount: number }[] = []
-  const debtors: { id: string; amount: number }[] = []
-
-  for (const b of balances) {
-    if (b.total > EPSILON) {
-      creditors.push({ id: b.memberId, amount: b.total })
-    } else if (b.total < -EPSILON) {
-      debtors.push({ id: b.memberId, amount: -b.total })
-    }
-  }
-
-  if (creditors.length === 0 || debtors.length === 0) return []
-
-  const totalCreditCents = Math.round(
-    creditors.reduce((sum, c) => sum + c.amount, 0) * 100,
-  )
-  const creditorCents = creditors.map((c) => Math.round(c.amount * 100))
-  const debtorCents = debtors.map((d) => Math.round(d.amount * 100))
-  const lastD = debtors.length - 1
-  const lastC = creditors.length - 1
-
-  // matrix[i][j] = cents debtor i pays creditor j
-  const matrix: number[][] = Array.from({ length: debtors.length }, () =>
-    new Array(creditors.length).fill(0),
-  )
-
-  // Pass 1: fill all rows except the last debtor
-  for (let i = 0; i < lastD; i++) {
-    let rowSum = 0
-    for (let j = 0; j < lastC; j++) {
-      matrix[i][j] = Math.floor(
-        (debtorCents[i] * creditorCents[j]) / totalCreditCents,
-      )
-      rowSum += matrix[i][j]
-    }
-    // Last creditor gets remainder to ensure row sum = debtorCents[i]
-    matrix[i][lastC] = debtorCents[i] - rowSum
-  }
-
-  // Pass 2: last debtor gets column remainders to ensure column sums match
-  for (let j = 0; j <= lastC; j++) {
-    let colSum = 0
-    for (let i = 0; i < lastD; i++) {
-      colSum += matrix[i][j]
-    }
-    matrix[lastD][j] = creditorCents[j] - colSum
-  }
-
-  // Convert to settlements, skipping zero-cent entries
+/** Proportional baseline, clamped to the remaining credit and debit of each party. */
+export function naiveSettlements(balances: Balance[], currency = 'EUR'): Settlement[] {
+  const { creditors, debtors } = settlementSides(balances, currency)
   const settlements: Settlement[] = []
-  for (let i = 0; i < debtors.length; i++) {
-    for (let j = 0; j < creditors.length; j++) {
-      if (matrix[i][j] >= 1) {
-        settlements.push({
-          fromId: debtors[i].id,
-          toId: creditors[j].id,
-          amount: matrix[i][j] / 100,
-        })
-      }
+  let remainingCredit = creditors.reduce((sum, creditor) => sum + creditor.units, 0n)
+  for (const debtor of debtors) {
+    let remainingDebit = debtor.units
+    let rowCredit = remainingCredit
+    for (const creditor of creditors) {
+      if (remainingDebit === 0n || rowCredit === 0n) break
+      const available = creditor.units
+      const proportional = remainingDebit * available / rowCredit
+      rowCredit -= available
+      if (proportional === 0n) continue
+      const units = proportional < available ? proportional : available
+      settlements.push({ fromId: debtor.id, toId: creditor.id, amount: fromMinorUnits(units, currency) })
+      creditor.units -= units
+      remainingDebit -= units
+      remainingCredit -= units
     }
   }
-
   return settlements
 }
 
@@ -98,9 +49,9 @@ export function naiveSettlements(balances: Balance[]): Settlement[] {
  * Calculate netting result: compare naive vs minimized settlements.
  * Pure function — no side effects.
  */
-export function calculateNetting(balances: Balance[]): NettingResult {
-  const naive = naiveSettlements(balances)
-  const minimized = calculateSettlements(balances)
+export function calculateNetting(balances: Balance[], currency = 'EUR'): NettingResult {
+  const naive = naiveSettlements(balances, currency)
+  const minimized = calculateSettlements(balances, currency)
 
   const naiveCount = naive.length
   const minimizedCount = minimized.length
