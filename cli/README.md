@@ -31,6 +31,11 @@ Both peers must be online at the same time. This uses the same public PeerJS sig
 
 ## Script or agent use
 
+The tarball includes an agent [SKILL.md](SKILL.md). For OpenClaw, put it at
+`<workspace>/skills/reparteix-cli/SKILL.md` and make sure the agent can run
+`reparteix --version`. Start a new session to pick up the skill. Installing the
+CLI alone does not activate the skill.
+
 All commands emit one JSON result to stdout. Status and errors go to stderr; a failed command exits nonzero. Use IDs from the JSON rather than matching display names.
 
 ```sh

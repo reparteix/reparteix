@@ -27,6 +27,9 @@ metadata:
 
 Reparteix is a local-first expense splitting application (like Splitwise) that runs entirely in the browser with no backend. All data is stored locally via IndexedDB.
 
+For agents with the installed terminal command, use the separate
+[Reparteix CLI skill](cli/SKILL.md). The reference below describes the web app and SDK.
+
 ## When to Use This Skill
 
 Use this skill when the user wants to:
