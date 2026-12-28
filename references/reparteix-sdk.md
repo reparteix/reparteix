@@ -122,7 +122,7 @@ import { reparteix } from './src/sdk'
 |--------|-----------|-------------|
 | `getBalances` | `(groupId: string) => Promise<Balance[]>` | Net balance per member (positive = owed, negative = owes) |
 | `getSettlements` | `(groupId: string) => Promise<Settlement[]>` | Suggested transfers to settle debts |
-| `getNetting` | `(groupId: string) => Promise<NettingResult>` | Naive vs minimized settlements with comparison stats |
+| `getNetting` | `(groupId: string) => Promise<NettingResult>` | Direct vs greedy suggested settlements with comparison stats |
 
 ### Import / Export
 
@@ -200,7 +200,7 @@ import { reparteix } from './src/sdk'
   splitAmong: string[]            // member IDs who share the cost (min 1)
   splitType?: 'equal' | 'proportional' | 'fixed'  // defaults to equal
   splitProportions?: Record<string, number>
-  splitFixedAmounts?: Record<string, number>  // memberId → weight (only for proportional)
+  splitFixedAmounts?: Record<string, number>  // memberId → fixed amount in group currency (only for fixed)
   date: string                    // e.g. "2024-06-01"
   receiptImage?: string           // base64-encoded image or URL
   createdAt: string
@@ -249,9 +249,9 @@ import { reparteix } from './src/sdk'
 ```typescript
 {
   naive: Settlement[]       // all pairwise debtor→creditor transfers
-  minimized: Settlement[]   // optimized greedy-matched transfers
+  minimized: Settlement[]   // greedy suggested transfers
   naiveCount: number        // number of naive transfers
-  minimizedCount: number    // number of minimized transfers
+  minimizedCount: number    // number of greedy suggested transfers
   savedTransfers: number    // naiveCount − minimizedCount
   reductionPercent: number  // percentage reduction (0–100)
 }
@@ -370,10 +370,10 @@ await reparteix.addPayment({
 - **Archived groups**: Groups marked with `archived: true` are read-only. All write operations (updateGroup, addMember, addExpense, addPayment, etc.) throw an error. Use `unarchiveGroup` to restore write access. Archived groups still appear in `listGroups` and can be fully consulted.
 - **IDs**: Generated with `crypto.randomUUID()`.
 - **Timestamps**: ISO 8601 format via `new Date().toISOString()`.
-- **Currency**: Stored as a string on the group (e.g. `"EUR"`), not enforced beyond that.
+- **Currency**: Group creation and currency changes validate codes supported by the runtime’s `Intl` API. New expenses, payments and fixed shares must respect that currency’s number of decimal places.
 - **Balances**: Positive means the member is owed money (creditor), negative means they owe (debtor).
-- **Settlements**: Use greedy matching to minimize the number of transfers. The `getNetting` method compares naive (O(debtors × creditors)) vs minimized transfers.
-- **Split types**: `equal` (default) divides the expense equally; `proportional` uses `splitProportions` weights.
+- **Settlements**: Greedy matching suggests transfers to settle balances without guaranteeing the fewest transfers. `getNetting` compares the direct and greedy suggestions; the latter is returned under the existing `minimized` field.
+- **Split types**: `equal` (default) divides the expense equally; `proportional` uses `splitProportions` weights; `fixed` uses amounts per participant in `splitFixedAmounts` that must total the expense.
 - **Import/Export**: New exports use `ReparteixExportV1` envelope (`format: 'reparteix-export'`, `version: 1`, `.reparteix.json` extension). Import auto-detects format: new envelope or legacy `GroupExport` (`schemaVersion: 1`). LWW (Last-Write-Wins by `updatedAt`) resolves ID collisions.
 - **File Handling API**: PWA manifest includes `file_handlers` for `.reparteix.json`. Installed PWA on Chromium can open files directly. Universal fallback via manual file picker.
 - **Sync**: `SyncEnvelopeV1` (version: 1) — deterministic LWW merge, per-item referential integrity validation, Dexie transaction. Conflicts (same timestamp, different payload) are recorded but local data is preserved.

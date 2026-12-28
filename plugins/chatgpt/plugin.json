@@ -1,27 +1,36 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "reparteix",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Split shared expenses, see who owes whom, and open the result in Reparteix to save it without an account.",
   "extensions": {
     "com.openai": {
       "interface": {
         "displayName": "Reparteix",
-        "shortDescription": "Reparteix les despeses",
-        "longDescription": "Calcula un repartiment igualitari i consulta les transferències suggerides. Prepara un grup nou per revisar-lo i desar-lo a Reparteix, sense compte. No accedeix als grups existents ni envia diners.",
+        "shortDescription": "Split shared expenses",
+        "longDescription": "Split expenses equally and see suggested repayments. Prepare a new group to review and save in Reparteix without an account. Does not access existing groups or send money.",
         "developerName": "Reparteix",
         "category": "Productivity",
         "websiteURL": "https://reparteix.cat/",
         "capabilities": [
-          "Repartir despeses a parts iguals",
-          "Preparar un grup nou per importar"
+          "Split expenses equally",
+          "Prepare a new group for import"
         ],
         "defaultPrompt": [
-          "Reparteix un sopar de 90 € entre l’Anna, en Pau i la Gina.",
-          "Prepara un grup nou amb les despeses del viatge."
+          "Split a €90 dinner between Anna, Pau, and Gina.",
+          "Prepare a new group from our trip expenses."
         ],
         "logo": "./assets/logo.png",
         "composerIcon": "./assets/logo.png"
+      },
+      "publication": {
+        "release_notes": "Validate existing backups before sharing and explain when a split must be imported as a file.",
+        "translations": {
+          "ca-ES": {
+            "subtitle": "Reparteix les despeses",
+            "description": "Calcula un repartiment igualitari i consulta les transferències suggerides. Prepara un grup nou per revisar-lo i desar-lo a Reparteix, sense compte. No accedeix als grups existents ni envia diners."
+          }
+        }
       }
     }
   }

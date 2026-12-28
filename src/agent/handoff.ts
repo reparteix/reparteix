@@ -5,6 +5,7 @@ import { calculateBalances, calculateSettlements, computeExpenseShares } from '@
 
 const label = z.string().trim().min(1).max(120)
 const amount = z.number().positive().max(1_000_000_000)
+const dateOnly = z.iso.date()
 const draftSchema = z.strictObject({
   name: label,
   currency: z.string().regex(/^[A-Z]{3}$/),
@@ -14,10 +15,10 @@ const draftSchema = z.strictObject({
     amount,
     payer: label,
     participants: z.array(label).min(1).max(100),
-    date: z.iso.date(),
+    date: dateOnly,
   })).min(1).max(500),
   payments: z.array(z.strictObject({
-    from: label, to: label, amount, date: z.iso.date(),
+    from: label, to: label, amount, date: dateOnly,
   })).max(500).default([]),
 })
 
@@ -25,6 +26,20 @@ export const APP_IMPORT = 'https://app.reparteix.cat/#/import?g='
 // Keep the actual URI short enough to work across chat clients. Larger
 // handoffs use the app's normal file import instead of truncating the data.
 export const MAX_LINK_LENGTH = 2_000
+
+function assertDistinctParticipants(ids: readonly string[]) {
+  if (new Set(ids).size !== ids.length) throw new Error('An expense lists a participant twice.')
+}
+
+function assertDifferentParties(fromId: string, toId: string) {
+  if (fromId === toId) throw new Error('A payment must have different sender and receiver.')
+}
+
+function uniqueIds(records: readonly { id: string }[], kind: 'member' | 'expense' | 'payment') {
+  const ids = new Set(records.map(record => record.id))
+  if (ids.size !== records.length) throw new Error(`The file has duplicate ${kind} IDs.`)
+  return ids
+}
 
 export function prepareHandoff(input: unknown, now = new Date(), newId = () => crypto.randomUUID()) {
   const draft = draftSchema.parse(input)
@@ -44,14 +59,14 @@ export function prepareHandoff(input: unknown, now = new Date(), newId = () => c
   const expenses = draft.expenses.map(({ description, amount, payer, participants, date }) => {
     assertMoneyAmount(amount, draft.currency)
     const splitAmong = participants.map(memberId)
-    if (new Set(splitAmong).size !== splitAmong.length) throw new Error('An expense lists a participant twice.')
+    assertDistinctParticipants(splitAmong)
     const expense = { id: newId(), groupId: group.id, description, amount, payerId: memberId(payer), splitAmong, date, archived: false, ...common }
     return { ...expense, computedShares: computeExpenseShares(expense, draft.currency) }
   })
   const payments = draft.payments.map(({ from, to, amount, date }) => {
     assertMoneyAmount(amount, draft.currency)
     const fromId = memberId(from), toId = memberId(to)
-    if (fromId === toId) throw new Error('A payment must have different sender and receiver.')
+    assertDifferentParties(fromId, toId)
     return { id: newId(), groupId: group.id, fromId, toId, amount, date, ...common }
   })
   const envelope = SyncEnvelopeV1Schema.parse({ version: 1, exportedAt: timestamp, group, expenses, payments })
@@ -78,17 +93,23 @@ export function envelopeFromBackup(input: unknown) {
   if (groups.length !== 1) throw new Error('Choose a file containing exactly one group.')
   const [group] = groups
   assertCurrency(group.currency)
-  const members = new Set(group.members.map(member => member.id))
+  const members = uniqueIds(group.members, 'member')
+  uniqueIds(expenses, 'expense')
+  uniqueIds(payments, 'payment')
   for (const expense of expenses) {
     if (expense.groupId !== group.id || !members.has(expense.payerId) || expense.splitAmong.some(id => !members.has(id))) {
       throw new Error('The file has expenses outside this group.')
     }
+    assertDistinctParticipants(expense.splitAmong)
+    if (!dateOnly.safeParse(expense.date).success) throw new Error('An expense has an invalid date. Use YYYY-MM-DD.')
     assertMoneyAmount(expense.amount, group.currency)
   }
   for (const payment of payments) {
     if (payment.groupId !== group.id || !members.has(payment.fromId) || !members.has(payment.toId)) {
       throw new Error('The file has payments outside this group.')
     }
+    assertDifferentParties(payment.fromId, payment.toId)
+    if (!dateOnly.safeParse(payment.date).success) throw new Error('A payment has an invalid date. Use YYYY-MM-DD.')
     assertMoneyAmount(payment.amount, group.currency)
   }
   return SyncEnvelopeV1Schema.parse({

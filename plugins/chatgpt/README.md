@@ -6,11 +6,13 @@ This submission is a skills-only plugin. It does not declare an MCP server, requ
 
 From the repository root, run `npm ci` and `npm run build:chatgpt` (Python 3 is used only to create the ZIP). The result is `dist-chatgpt/reparteix-chatgpt.zip`. It includes a generated copy of the canonical skill and a bundled Node script that uses the app's domain schemas and balance calculations. The script runs without npm installs or network access; use Node.js 22 or newer. CI runs the extracted package on Node 22.
 
-In a test ChatGPT environment with the skill loaded, try:
+The helper reads drafts of up to 256,000 bytes and backups of up to 8 MiB. Links are capped at 2,000 characters; if either backup or link is too large for sharing, keep the original file and use file import. The helper does not rewrite it. Use an up-to-date web app for import; the shared rounding rules were verified in production with Reparteix 1.52.4.
+
+In a **new** ChatGPT chat with the skill installed, try:
 
 > Anna paid €90 for a meal on 28 December 2026. Split it equally between Anna, Pau and Gina. Prepare it for Reparteix.
 
-The answer should show two €30 transfers, offer a valid `.reparteix.json` download, and only put the data into an **Obre a Reparteix** URL with the user's agreement. If asked for the link after the file, use `--link-from` on that file. Open the link in a clean browser and check that the imported group has the same expense and balances. If an environment cannot run the bundled script, the skill falls back to directing the user to the website and must not invent an import URL.
+The answer should show two €30 transfers, offer a valid `.reparteix.json` download, and only put the data into an **Obre a Reparteix** URL with the user's agreement. If asked for the link after the file, use `--link-from` on that file. Open the link in a clean browser and check that the imported group has the same expense and balances. In a separate chat, provide an incomplete expense (for example, omit the amount) and check that ChatGPT asks for the missing information rather than generating an import. If an environment cannot run the bundled script, the skill falls back to directing the user to the website and must not invent an import URL.
 
 ## Submit to the directory
 
