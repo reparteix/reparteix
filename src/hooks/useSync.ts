@@ -13,6 +13,7 @@ export interface UseSyncOptions {
 }
 
 export interface UseSyncReturn {
+  diagnostics: string | null
   /** Current state of the sync session */
   state: SyncSessionState
   /** Local peer ID (available after connecting to signaling server) */
@@ -53,6 +54,8 @@ export function useSync({
   autoRetryEnabled = false,
   autoRetryMs = 15000,
 }: UseSyncOptions): UseSyncReturn {
+  // Keep the last snapshot visible while a host automatically resumes waiting.
+  const [diagnostics, setDiagnostics] = useState<string | null>(null)
   const [status, setStatus] = useState<SyncSessionStatus>({
     state: 'idle',
     peerId: null,
@@ -99,7 +102,7 @@ export function useSync({
         },
         iceServers: configOverrides.iceServers ?? storedConfig.iceServers,
       } : storedConfig
-      const session = createSyncSession(groupId, passphrase, effectiveConfig)
+      const session = createSyncSession(groupId, passphrase, effectiveConfig, setDiagnostics)
       session.subscribe((next) => {
         if (next.state === 'waiting-for-peer') retryRoleRef.current = 'host'
         if (next.state === 'connecting') retryRoleRef.current = 'guest'
@@ -126,7 +129,7 @@ export function useSync({
     await session.joinSession()
   }, [ensureSession])
 
-  const reset = useCallback(() => {
+  const resetSession = useCallback(() => {
     if (retryTimerRef.current !== null) {
       window.clearInterval(retryTimerRef.current)
       retryTimerRef.current = null
@@ -173,7 +176,7 @@ export function useSync({
       retryInFlightRef.current = true
       void (async () => {
         try {
-          reset()
+          resetSession()
           const session = ensureSession()
           if (retryRoleRef.current === 'host') await session.startAsHost()
           else if (retryRoleRef.current === 'guest') await session.joinSession()
@@ -192,9 +195,15 @@ export function useSync({
         retryTimerRef.current = null
       }
     }
-  }, [autoRetryEnabled, autoRetryMs, ensureSession, passphrase, reset, status.state])
+  }, [autoRetryEnabled, autoRetryMs, ensureSession, passphrase, resetSession, status.state])
+
+  const reset = useCallback(() => {
+    setDiagnostics(null)
+    resetSession()
+  }, [resetSession])
 
   return {
+    diagnostics,
     state: status.state,
     peerId: status.peerId,
     remotePeerId: status.remotePeerId,

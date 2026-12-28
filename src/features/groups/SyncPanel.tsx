@@ -19,6 +19,7 @@ import {
   Power,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { IceDiagnostics } from './IceDiagnostics'
 import { LanPermission } from './LanPermission'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -688,6 +689,8 @@ export function SyncPanel({ groupId, embedded = false, onActiveStateChange }: Sy
                 />
               </div>
             )}
+
+            <IceDiagnostics summary={sync.diagnostics} />
 
             {/* Sync report */}
             {sync.state === 'completed' && sync.report && (

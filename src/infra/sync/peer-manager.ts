@@ -11,6 +11,7 @@
  * It is designed for browser environments only and is not testable in Node.js.
  */
 
+import { observeIce } from './ice-diagnostics'
 import type { SyncConfig } from './config'
 import type { SyncMessage } from './protocol'
 import { decodeMessage } from './protocol'
@@ -19,6 +20,7 @@ import { decodeMessage } from './protocol'
 
 /** Minimal interface for PeerJS DataConnection. */
 interface PeerDataConnection {
+  readonly peerConnection?: RTCPeerConnection
   readonly peer: string
   readonly open: boolean
   send(data: unknown): void
@@ -56,6 +58,7 @@ export type ErrorHandler = (error: Error) => void
 export type StateChangeHandler = (state: ConnectionState) => void
 
 export interface PeerManagerEvents {
+  onDiagnostics?: (summary: string) => void
   onMessage?: MessageHandler
   onPeerConnected?: ConnectionHandler
   onPeerDisconnected?: (peerId: string) => void
@@ -94,6 +97,7 @@ export function createPeerManager(options: PeerManagerOptions) {
 
   // PeerJS Peer instance — lazily initialised in init()
   let peer: PeerInstance | null = null
+  let stopDiagnostics: (() => void) | undefined
   let localPeerId: string | null = null
   let state: ConnectionState = 'disconnected'
   // Reject callback for the current connectTo() promise — allows Peer-level
@@ -110,6 +114,12 @@ export function createPeerManager(options: PeerManagerOptions) {
 
   function wrapConnection(dataConn: PeerDataConnection, remotePeerId: string): PeerConnection {
     let active = true
+    // Keep only the latest attempt, including inbound channels that never open.
+    stopDiagnostics?.()
+    const stop = dataConn.peerConnection && events.onDiagnostics
+      ? observeIce(dataConn.peerConnection, config.connectionTimeoutMs, events.onDiagnostics)
+      : undefined
+    stopDiagnostics = stop
     const connection: PeerConnection = {
       peerId: remotePeerId,
       state: 'connecting',
@@ -121,6 +131,7 @@ export function createPeerManager(options: PeerManagerOptions) {
         }
       },
       close: () => {
+        stop?.()
         active = false
         pendingChannels.delete(connection)
         if (connections.get(remotePeerId) === connection) connections.delete(remotePeerId)
@@ -150,6 +161,7 @@ export function createPeerManager(options: PeerManagerOptions) {
 
     dataConn.on('close', () => {
       if (!active) return
+      stop?.()
       const wasOpen = connection.state === 'connected'
       active = false
       pendingChannels.delete(connection)
@@ -299,6 +311,8 @@ export function createPeerManager(options: PeerManagerOptions) {
 
     /** Disconnect from all peers and destroy the local peer. */
     destroy() {
+      stopDiagnostics?.()
+      stopDiagnostics = undefined
       const instance = peer
       peer = null
       localPeerId = null

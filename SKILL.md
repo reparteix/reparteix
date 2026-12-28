@@ -1,7 +1,7 @@
 ---
 name: reparteix
 description: Manage shared expenses — create groups, add members, track expenses (equal or proportional splits) and payments, calculate balances and suggest settlement transfers. Export/import groups as JSON. Sync groups from external JSON snapshots with LWW merge. Local-first, offline-capable PWA.
-version: 1.6.1
+version: 1.6.2
 author: pilipilisbot
 tags:
   - expenses
@@ -93,6 +93,7 @@ The sync system enables browser-to-browser synchronization without a backend:
 - **Config**: Configurable PeerJS/STUN/TURN endpoints (`src/infra/sync/config.ts`)
 - **Session**: Full sync orchestrator (`src/infra/sync/sync-session.ts`)
 - **UI**: SyncPanel component in GroupSettings (`src/features/groups/SyncPanel.tsx`)
+- **WebRTC diagnostics**: `IceDiagnostics` displays a local, copyable summary for both peers. Keep raw SDP, addresses, credentials and group information out of the report.
 - **Optional LAN troubleshooting**: `LanPermission` requests microphone permission only on explicit user action. Chromium may share local IPs with the signaling server and peer. Stop all tracks immediately and keep automatic sync independent of permissions.
 - **Hook**: `useSync` React hook (`src/hooks/useSync.ts`)
 

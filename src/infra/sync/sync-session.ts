@@ -68,6 +68,7 @@ export function createSyncSession(
   groupId: string,
   passphrase: string,
   configOverrides?: SyncConfigOverrides,
+  onDiagnostics?: (summary: string) => void,
 ) {
   const listeners = new Set<SyncSessionListener>()
 
@@ -385,6 +386,7 @@ export function createSyncSession(
   const peerManager = createPeerManager({
     config,
     events: {
+      onDiagnostics,
       onMessage: handleMessage,
       onPeerConnected: handlePeerConnected,
       onPeerDisconnected: handlePeerDisconnected,

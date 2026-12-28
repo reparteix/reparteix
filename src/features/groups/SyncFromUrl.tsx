@@ -9,6 +9,7 @@ import {
   Share2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { IceDiagnostics } from './IceDiagnostics'
 import { LanPermission } from './LanPermission'
 import {
   Card,
@@ -272,6 +273,8 @@ export function SyncFromUrl() {
                 <SyncReportSummary report={sync.report} />
               </div>
             )}
+
+            <IceDiagnostics summary={sync.diagnostics} />
 
             {/* Actions */}
             <div className="flex flex-col gap-2">

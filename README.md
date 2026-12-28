@@ -89,6 +89,8 @@ Flux de sincronització:
 
 Si la connexió falla a la mateixa Wi-Fi, prova **Millorar la connexió local** a Preferències → Sincronització avançada, abans de compartir el grup o després d’un intent fallit amb l’enllaç o el QR. Demana el permís de micròfon i torna a iniciar la sincronització. En alguns navegadors, això permet que WebRTC comuniqui la IP local a PeerJS i a l’altre dispositiu. Reparteix atura el micròfon immediatament i no grava ni envia àudio. El permís és opcional i es pot revocar als ajustos del lloc web.
 
+Per comparar els dos dispositius, obre **Diagnòstic WebRTC** a cada pantalla de sincronització i prem **Copiar diagnòstic**. El resum mostra els tipus de candidats, l’estat ICE i les peticions i respostes de l’últim intent. Es conserva en memòria durant els reintents automàtics. No inclou adreces IP, enllaços ni dades del grup.
+
 Documentació detallada: `docs/adr/001-sync-architecture.md`
 
 ## Estructura del projecte
