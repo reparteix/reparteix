@@ -103,7 +103,7 @@ describe('CLI workflow', () => {
     const progress = vi.fn(async () => {})
     const opts = { args: [id], timeoutMs: 200, secret: passphrase }
     const link = await execute({ ...opts, command: 'sync link', appUrl: 'https://staging.reparteix.cat/pr-12/' }, progress)
-    if (!link || typeof link !== 'object' || !('url' in link)) throw new Error('Expected invite')
+    if (!link || typeof link !== 'object' || !('url' in link) || typeof link.url !== 'string') throw new Error('Expected invite')
     expect(readInvitation(link.url)).toEqual({ groupId: id, passphrase })
     await expect(execute({ ...opts, command: 'sync host' }, progress)).resolves.toMatchObject({ groupId: id })
     expect(progress).toHaveBeenCalledWith('waiting-for-peer')
