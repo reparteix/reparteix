@@ -250,3 +250,6 @@ export async function execute({ command, args: [id, item, extra], data, secret, 
     default: throw new Error('Unknown command')
   }
 }
+
+// Used by the Node CLI to hydrate and commit its private local store.
+export { db } from '@/infra/db'

@@ -1,14 +1,10 @@
 #!/usr/bin/env node
-import { spawnSync } from 'node:child_process'
-import { chmod, mkdir, readFile, readdir } from 'node:fs/promises'
-import { createRequire } from 'node:module'
+import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
-const origin = 'http://reparteix.localhost'
-const runtimePath = fileURLToPath(new URL('./dist/runtime.js', import.meta.url))
 const commands = new Map(Object.entries({
   'group list': [0], 'group show': [1], 'group create': [1, 2], 'group update': [1, 1, true],
   'group duplicate': [1, 2], 'group archive': [1], 'group restore': [1], 'group delete': [1],
@@ -24,7 +20,6 @@ const commands = new Map(Object.entries({
 function printHelp() {
   console.log(`Usage: reparteix <resource> <action> [arguments] [options]
 
-  browser install
   group    list | show GROUP | create NAME [EUR] | update GROUP --json FILE
            duplicate GROUP [NAME] | archive GROUP | restore GROUP | delete GROUP
   member   list GROUP | add GROUP NAME | rename GROUP MEMBER NAME | delete GROUP MEMBER
@@ -39,8 +34,7 @@ function printHelp() {
 
   --json FILE         Read the JSON payload (use - for stdin)
   --stdin             Read a sync invitation or passphrase, not command-line arguments
-  --data-dir DIR      Use a separate persistent profile (or REPARTEIX_DATA_DIR)
-  --browser PATH      Use an installed Chromium (or REPARTEIX_BROWSER)
+  --data-dir DIR      Use a separate local store (or REPARTEIX_DATA_DIR)
   --sync-config FILE  Override PeerJS / ICE configuration
   --timeout SECONDS   Sync deadline (default: 180)
 
@@ -67,7 +61,6 @@ async function main() {
       stdin: { type: 'boolean' },
       json: { type: 'string' },
       'data-dir': { type: 'string' },
-      browser: { type: 'string' },
       'sync-config': { type: 'string' },
       'app-url': { type: 'string' },
       timeout: { type: 'string' },
@@ -80,14 +73,6 @@ async function main() {
   if (values.help || positionals.length === 0) return printHelp()
   const [resource, action, ...args] = positionals
   const command = resource + ' ' + action
-  if (command === 'browser install' && args.length === 0) {
-    const require = createRequire(import.meta.url)
-    const cli = join(dirname(require.resolve('playwright-core/package.json')), 'cli.js')
-    const result = spawnSync(process.execPath, [cli, 'install', 'chromium', '--only-shell'], { stdio: 'inherit' })
-    if (result.error) throw result.error
-    process.exitCode = result.status ?? 1
-    return
-  }
   const spec = commands.get(command)
   if (!spec) throw new Error('Unknown command. Run reparteix --help')
   const [min, max = min, needsData = false] = spec
@@ -113,61 +98,76 @@ async function main() {
   }
   const dataDir = resolve(values['data-dir'] ?? process.env.REPARTEIX_DATA_DIR
     ?? join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'reparteix-cli'))
-  const profile = join(dataDir, 'chromium')
-  const assets = new Map(await Promise.all((await readdir(dirname(runtimePath)))
-    .filter(name => name.endsWith('.js'))
-    .map(async name => ['/' + name, await readFile(join(dirname(runtimePath), name))])))
-  if (!assets.has('/runtime.js')) throw new Error('Missing CLI build: run npm run build:cli before packing')
-  await mkdir(profile, { recursive: true, mode: 0o700 })
-  await chmod(profile, 0o700)
-  const { chromium } = await import('playwright-core')
-  const browserPath = values.browser ?? process.env.REPARTEIX_BROWSER
-  let context
+  await mkdir(dataDir, { recursive: true, mode: 0o700 })
+  const { default: lockfile } = await import('proper-lockfile')
+  let unlock
   try {
-    context = await chromium.launchPersistentContext(profile, {
-      executablePath: browserPath || undefined,
-      headless: true,
-      // Do not silently downgrade sandboxing to make a host work.
-      chromiumSandbox: true,
-      serviceWorkers: 'block',
-    })
+    unlock = await lockfile.lock(dataDir)
   } catch (error) {
-    if (error.message.includes("Executable doesn't exist")) throw new Error('Run reparteix browser install or pass --browser PATH')
-    if (/ProcessSingleton|profile.*in use/i.test(error.message)) throw new Error('Another command is using this profile. Wait for it to finish or use --data-dir.')
+    if (error.code === 'ELOCKED') throw new Error('Another command is using this data directory. Wait for it to finish or use --data-dir.')
     throw error
   }
+  let native
   try {
-    // The virtual origin has no network address. An explicitly configured
-    // signalling host may be on LAN/loopback, so grant only this page origin
-    // the browser permission for that invocation.
-    if (options.syncConfig?.peerJs?.host) {
-      await context.grantPermissions(['local-network-access'], { origin })
+    await import('fake-indexeddb/auto')
+    if (transfer) {
+      // PeerJS uses standards APIs. Node supplies WebSocket and Web Crypto;
+      // libdatachannel supplies RTCDataChannel and RTCPeerConnection.
+      const rtc = await import('node-datachannel/polyfill')
+      native = await import('node-datachannel')
+      Object.assign(globalThis, rtc.default, { location: new URL('http://localhost/') })
     }
-    await context.route(origin + '/**', async route => {
-      const url = route.request().url()
-      if (url === origin + '/') {
-        await route.fulfill({ contentType: 'text/html', body: '<!doctype html><meta charset="utf-8"><title>Reparteix CLI</title>' })
-      } else if (assets.has(new URL(url).pathname)) {
-        await route.fulfill({ contentType: 'text/javascript', body: assets.get(new URL(url).pathname) })
-      } else await route.abort()
+    const path = join(dataDir, 'state.json')
+    let state
+    try { state = JSON.parse(await readFile(path, 'utf8')) }
+    catch (error) {
+      if (error.code !== 'ENOENT') throw new Error('Could not read the CLI store: ' + error.message)
+    }
+    if (state && (state.version !== 1 || !state.secrets || typeof state.secrets !== 'object')) {
+      throw new Error('Unsupported CLI store format')
+    }
+    const secrets = new Map(Object.entries(state?.secrets ?? {}))
+    // Storage bridge for the shared passphrase helper. No browser process,
+    // rendering engine, server, or DOM is involved.
+    globalThis.window = { localStorage: {
+      getItem: key => secrets.get(key) ?? null,
+      setItem: (key, value) => secrets.set(key, value),
+      removeItem: key => secrets.delete(key),
+    } }
+    const { db, execute } = await import('./dist/runtime.js')
+    if (state) {
+      await db.transaction('rw', db.tables, async () => {
+        for (const table of db.tables) {
+          if (!Array.isArray(state.tables?.[table.name])) throw new Error('Invalid CLI store table: ' + table.name)
+          await table.bulkAdd(state.tables[table.name])
+        }
+      })
+    }
+    const result = await execute(options, async status => {
+      if (status === 'waiting-for-peer') console.error('Waiting for a peer. Start sync on the other device.')
     })
-    const page = context.pages()[0] ?? await context.newPage()
-    await page.exposeFunction('reparteixProgress', state => {
-      if (state === 'waiting-for-peer') console.error('Waiting for a peer. Start sync on the other device.')
-    })
-    await page.goto(origin)
-    const response = await page.evaluate(async opts => {
-      try {
-        const { execute } = await import('/runtime.js')
-        return { result: (await execute(opts, globalThis.reparteixProgress)) ?? { ok: true } }
-      } catch (error) {
-        return { error: error instanceof Error ? error.message : 'Command failed' }
-      }
-    }, options)
-    if (response.error) throw new Error(response.error)
-    console.log(JSON.stringify(response.result))
+    if (!/^(.* (list|show|settlements|netting)|backup export|sync link)$/.test(command)) {
+      const tables = Object.fromEntries(await Promise.all(db.tables.map(async table => [table.name, await table.toArray()])))
+      await writeState(path, { version: 1, tables, secrets: Object.fromEntries(secrets) })
+    }
+    db.close()
+    console.log(JSON.stringify(result ?? { ok: true }))
   } finally {
-    await context.close()
+    try { native?.cleanup() } finally { await unlock() }
+  }
+}
+
+async function writeState(path, state) {
+  const temp = path + '.' + randomUUID() + '.tmp'
+  try {
+    const file = await open(temp, 'wx', 0o600)
+    try {
+      await file.writeFile(JSON.stringify(state) + '\n')
+      await file.sync()
+    } finally { await file.close() }
+    await rename(temp, path)
+  } finally {
+    await unlink(temp).catch(error => { if (error.code !== 'ENOENT') throw error })
   }
 }
 

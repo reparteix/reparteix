@@ -1,6 +1,6 @@
 # Reparteix CLI
 
-A local, scriptable client for the same expense engine and WebRTC protocol as the webapp. Requires Node.js 22+ and Chromium. It does not open a window or run a background service.
+A local, scriptable client for the same expense engine and WebRTC protocol as the webapp. Requires Node.js 22+. It uses native WebRTC via libdatachannel: no browser or background service is installed.
 
 Build and install from the repository root:
 
@@ -8,12 +8,11 @@ Build and install from the repository root:
 npm ci
 npm run build:cli
 npm pack ./cli
-npm install --global ./reparteix-cli-0.1.0.tgz
-reparteix browser install
+npm install --global ./reparteix-cli-0.2.0.tgz
 reparteix --help
 ```
 
-If you already have Chromium, set `REPARTEIX_BROWSER=/path/to/chromium` instead. Chromium must be able to run sandboxed. The data directory is `${XDG_DATA_HOME:-$HOME/.local/share}/reparteix-cli` by default. Override with `REPARTEIX_DATA_DIR` or `--data-dir`. Each directory is a separate device; run one command at a time per profile.
+The data directory is ${XDG_DATA_HOME:-$HOME/.local/share}/reparteix-cli by default. Override with `REPARTEIX_DATA_DIR` or `--data-dir`. Each directory is a separate device; run one command at a time per directory. The store is a private `state.json` file. If you tried the Chromium-based 0.1 preview, export your groups with that version and import them with this one; it does not read the former Chromium profile.
 
 ## Join a group that already exists in the webapp
 
@@ -26,7 +25,7 @@ If you already have Chromium, set `REPARTEIX_BROWSER=/path/to/chromium` instead.
    ```
 3. Run `reparteix group list` to see the shared group. This adds a device, not a participant.
 
-Start the next exchange with `reparteix sync run GROUP_ID` and start sync from the webapp. The passphrase from a successful exchange is stored in this CLI profile; `sync forget GROUP_ID` removes the saved passphrase. Use `--stdin` to supply a new one. To share a CLI-created group, make a link with `sync link GROUP_ID --stdin`, then run `sync host GROUP_ID --stdin` with the same passphrase and open the link in the webapp. Links contain the passphrase: share them privately and never log them.
+Start the next exchange with `reparteix sync run GROUP_ID` and start sync from the webapp. The passphrase from a successful exchange is stored in this CLI store; `sync forget GROUP_ID` removes the saved passphrase. Use `--stdin` to supply a new one. To share a CLI-created group, make a link with `sync link GROUP_ID --stdin`, then run `sync host GROUP_ID --stdin` with the same passphrase and open the link in the webapp. Links contain the passphrase: share them privately and never log them.
 
 Both peers must be online at the same time. This uses the same public PeerJS signaling and STUN defaults as the app, not a Reparteix-hosted backend. For custom signaling/ICE (including TURN), pass a JSON file with `--sync-config` on each exchange and configure the other device for the same signaling server. Without TURN, some networks won't establish a direct connection. For offline handoff, use `backup export` / `backup import`.
 
@@ -54,4 +53,4 @@ Example `expense.json`:
 }
 ```
 
-A payment payload uses `fromId`, `toId`, `amount`, and `date`. Update commands accept only the fields to change. JSON can also be piped with `--json -`. Operations use the same local storage and sync semantics as the webapp; there's no remote API. Backups and the CLI profile hold personal financial data.
+A payment payload uses `fromId`, `toId`, `amount`, and `date`. Update commands accept only the fields to change. JSON can also be piped with `--json -`. Operations use the same local storage and sync semantics as the webapp; there's no remote API. Backups and the CLI store hold personal financial data.

@@ -39,6 +39,17 @@ jobs:
           mkdir -p cli-artifact
           npm pack ./cli --pack-destination cli-artifact
 
+      - name: Smoke test installed CLI without a browser
+        run: |
+          temp="$(mktemp -d)"
+          npm install --prefix "$temp" ./cli-artifact/reparteix-cli-*.tgz
+          export REPARTEIX_DATA_DIR="$temp/store"
+          "$temp/node_modules/.bin/reparteix" group create "CI smoke test"
+          "$temp/node_modules/.bin/reparteix" group list | node -e '
+            const groups = JSON.parse(require("node:fs").readFileSync(0, "utf8"))
+            if (groups.length !== 1 || groups[0].name !== "CI smoke test") process.exit(1)
+          '
+
       - name: Upload installable CLI
         uses: actions/upload-artifact@v4
         with:
