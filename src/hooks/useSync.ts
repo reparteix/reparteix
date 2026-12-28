@@ -28,6 +28,7 @@ export interface UseSyncReturn {
   transferTotalChunks: number
   /** Error message if state is 'error' */
   error: string | null
+  directConnectionFailed: boolean
   /** Sync report with details of what changed */
   report: SyncReport | null
   /** Last sync attempt timestamp */
@@ -204,6 +205,7 @@ export function useSync({
     transferCompletedChunks: status.transferCompletedChunks,
     transferTotalChunks: status.transferTotalChunks,
     error: status.error,
+    directConnectionFailed: status.directConnectionFailed ?? false,
     report: status.report,
     lastAttemptAt: status.lastAttemptAt,
     lastSuccessAt: status.lastSuccessAt,

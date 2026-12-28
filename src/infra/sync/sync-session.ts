@@ -11,7 +11,7 @@
  */
 
 import { createPeerManager, createSyncConfig, type SyncConfigOverrides } from './index'
-import type { PeerConnection, ConnectionState } from './peer-manager'
+import { DataChannelOpenError, type PeerConnection, type ConnectionState } from './peer-manager'
 import {
   createHelloMessage,
   createRequestSyncMessage,
@@ -50,6 +50,7 @@ export interface SyncSessionStatus {
   groupId: string
   passphrase: string
   error: string | null
+  directConnectionFailed?: boolean
   report: SyncReport | null
   lastAttemptAt: string | null
   lastSuccessAt: string | null
@@ -108,7 +109,7 @@ export function createSyncSession(
   function update(patch: Partial<SyncSessionStatus>) {
     if (disposed) return
     if (patch.state && patch.state !== 'syncing') clearTimeout(transferTimer)
-    status = { ...status, ...patch }
+    status = { ...status, directConnectionFailed: false, ...patch }
     for (const listener of listeners) {
       listener(status)
     }
@@ -376,11 +377,21 @@ export function createSyncSession(
       return 'S\'ha perdut la connexió amb el servidor de senyalització.'
     }
     if (msg.includes('PeerJS connection timeout')) return 'El servidor de senyalització no ha respost a temps.'
-    if (msg.includes('WebRTC data channel timed out')) return 'No s’ha pogut obrir el canal directe amb l’altre dispositiu a temps.'
+    if (err instanceof DataChannelOpenError && err.reason === 'timed out') return 'No s’ha pogut obrir el canal directe amb l’altre dispositiu a temps.'
     if (msg.includes('timeout') || msg.includes('timed out')) {
       return 'La connexió ha trigat massa. Comprova la xarxa i torna-ho a provar.'
     }
     return 'No s’ha pogut obrir la connexió. Torna-ho a intentar.'
+  }
+
+  function reportJoinError(err: unknown) {
+    const msg = err instanceof Error ? friendlyError(err) : 'Error connectant'
+    update({
+      state: 'error',
+      error: msg,
+      message: `Error: ${msg}`,
+      directConnectionFailed: err instanceof DataChannelOpenError,
+    })
   }
 
   const peerManager = createPeerManager({
@@ -729,8 +740,7 @@ export function createSyncSession(
         await peerManager.connectTo(roomPeerId)
         // The rest is handled by onPeerConnected → handlePeerConnected
       } catch (err) {
-        const msg = err instanceof Error ? friendlyError(err) : 'Error connectant'
-        update({ state: 'error', error: msg, message: `Error: ${msg}` })
+        reportJoinError(err)
         throw err
       }
     },
@@ -779,8 +789,7 @@ export function createSyncSession(
         })
         await peerManager.connectTo(roomPeerId)
       } catch (err) {
-        const msg = err instanceof Error ? friendlyError(err) : 'Error connectant'
-        update({ state: 'error', error: msg, message: `Error: ${msg}` })
+        reportJoinError(err)
         throw err
       }
     },
