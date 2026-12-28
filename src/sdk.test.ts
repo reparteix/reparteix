@@ -1225,3 +1225,25 @@ describe('reparteix SDK', () => {
     })
   })
 })
+
+describe('shared currency rules', () => {
+  it('uses the group currency for quotes, payments and settlements', async () => {
+    const group = await reparteix.createGroup('Kuwait', 'KWD')
+    const anna = await reparteix.addMember(group.id, 'Anna')
+    const pau = await reparteix.addMember(group.id, 'Pau')
+    const data = { groupId: group.id, description: 'Cost', amount: 0.002, date: '2026-12-28',
+      payerId: anna.id, splitAmong: [anna.id, pau.id] }
+    await expect(reparteix.addExpense({ ...data, amount: 0.0001 })).rejects.toThrow('Invalid amount')
+    await expect(reparteix.addExpense({ ...data, splitType: 'fixed', splitFixedAmounts: { [anna.id]: 0.001, [pau.id]: 0 } }))
+      .rejects.toThrow('Fixed shares')
+    const expense = await reparteix.addExpense(data)
+    expect(expense.computedShares).toEqual({ [anna.id]: 0.001, [pau.id]: 0.001 })
+    const [payment] = await reparteix.getSettlements(group.id)
+    expect(payment.amount).toBe(0.001)
+    await expect(reparteix.updateGroup(group.id, { currency: 'EUR' })).rejects.toThrow('precision')
+    await expect(reparteix.addPayment({ ...payment, groupId: group.id, date: data.date, amount: 0.0001 }))
+      .rejects.toThrow('Invalid amount')
+    await reparteix.addPayment({ ...payment, groupId: group.id, date: data.date })
+    expect(await reparteix.getSettlements(group.id)).toEqual([])
+  })
+})

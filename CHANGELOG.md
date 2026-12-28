@@ -1,3 +1,11 @@
+## [1.52.4](https://github.com/reparteix/reparteix/compare/v1.52.3...v1.52.4) (2026-12-28)
+
+
+### Bug Fixes
+
+* conserve monetary minor units in splits and settlements ([f3764b6](https://github.com/reparteix/reparteix/commit/f3764b6c3e67f84d34eac83af549ecfedaa68a1f))
+* keep full precision in settlement controls ([6bf95d8](https://github.com/reparteix/reparteix/commit/6bf95d83d9d408dfcb904c9e9ae7e15e9f63745a))
+
 ## [1.52.3](https://github.com/reparteix/reparteix/compare/v1.52.2...v1.52.3) (2026-12-27)
 
 

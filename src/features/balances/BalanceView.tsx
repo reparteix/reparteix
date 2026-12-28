@@ -25,7 +25,7 @@ interface BalanceViewProps {
 const MotionCard = motion.create(Card)
 
 function getSettlementKey({ fromId, toId, amount }: Settlement) {
-  return `${fromId}:${toId}:${amount.toFixed(2)}`
+  return `${fromId}:${toId}:${amount}`
 }
 
 type Recording = {
@@ -48,8 +48,8 @@ export function BalanceView({ group }: BalanceViewProps) {
   const activeMembers = group.members.filter((m) => !m.deleted)
   const memberIds = activeMembers.map((m) => m.id)
 
-  const balances = calculateBalances(memberIds, expenses, payments)
-  const netting = calculateNetting(balances)
+  const balances = calculateBalances(memberIds, expenses, payments, group.currency)
+  const netting = calculateNetting(balances, group.currency)
 
   const memberNameById = useMemo(
     () => new Map(group.members.map((member) => [member.id, member.name])),
@@ -100,7 +100,7 @@ export function BalanceView({ group }: BalanceViewProps) {
     if (recordButtonRef.current) return
     const current = useStore.getState()
     if (current.currentGroupId !== group.id) return
-    const pending = calculateNetting(calculateBalances(memberIds, current.expenses, current.payments)).minimized
+    const pending = calculateNetting(calculateBalances(memberIds, current.expenses, current.payments, group.currency), group.currency).minimized
     const index = pending.findIndex((s) => getSettlementKey(s) === getSettlementKey(settlement))
     if (index < 0) return
 
@@ -123,7 +123,7 @@ export function BalanceView({ group }: BalanceViewProps) {
 
     const saved = useStore.getState()
     const closesGroup = pending.length === 1 && saved.currentGroupId === group.id &&
-      calculateNetting(calculateBalances(memberIds, saved.expenses, saved.payments)).minimized.length === 0
+      calculateNetting(calculateBalances(memberIds, saved.expenses, saved.payments, group.currency), group.currency).minimized.length === 0
     setRecording({ settlement, index, phase: 'recorded', closesGroup })
     setPaymentFeedback(closesGroup ? 'balanced' : 'recorded')
   }

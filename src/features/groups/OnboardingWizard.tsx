@@ -1,3 +1,4 @@
+import { isMoneyAmount } from '@/domain/services/money'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Check, Plus, Shield, Users, X } from 'lucide-react'
@@ -178,7 +179,7 @@ export function OnboardingWizard() {
 
   const cleanMemberNames = draft.memberNames.map((name) => name.trim()).filter(Boolean)
   const canContinueMembers = cleanMemberNames.length >= 2
-  const canContinueExpense = !!draft.expenseDescription.trim() && parseLocaleNumber(draft.expenseAmount) > 0 && members.length >= 2
+  const canContinueExpense = !!draft.expenseDescription.trim() && isMoneyAmount(parseLocaleNumber(draft.expenseAmount)) && members.length >= 2
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-background via-muted/30 to-muted/60 px-4 py-6 sm:py-10">
