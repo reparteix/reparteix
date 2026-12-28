@@ -43,6 +43,15 @@ interface PeerInstance {
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'error'
 
+export class DataChannelOpenError extends Error {
+  readonly reason: 'timed out' | 'closed'
+
+  constructor(reason: 'timed out' | 'closed') {
+    super(`WebRTC data channel ${reason}`)
+    this.reason = reason
+  }
+}
+
 export interface PeerConnection {
   peerId: string
   state: ConnectionState
@@ -270,7 +279,7 @@ export function createPeerManager(options: PeerManagerOptions) {
 
       return new Promise<PeerConnection>((resolve, reject) => {
         const timeout = setTimeout(() => {
-          fail(new Error('WebRTC data channel timed out'))
+          fail(new DataChannelOpenError('timed out'))
         }, config.connectionTimeoutMs)
 
         // Register so Peer-level errors (e.g. peer-unavailable) reject this promise.
@@ -292,7 +301,7 @@ export function createPeerManager(options: PeerManagerOptions) {
 
         dataConn.on('error', (err: Error) => fail(err))
         dataConn.on('close', () => {
-          fail(new Error('WebRTC data channel closed'))
+          fail(new DataChannelOpenError('closed'))
         })
       })
     },

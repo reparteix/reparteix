@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { useSync } from '@/hooks/useSync'
+import { AndroidSyncHelp } from './AndroidSyncHelp'
 import { useStore } from '@/store'
 import { decodeBase64Url } from '@/lib/base64url'
 import { saveStoredSyncPassphrase } from '@/lib/sync-passphrase'
@@ -264,6 +265,8 @@ export function SyncFromUrl() {
                 {sync.error}
               </div>
             )}
+
+            {sync.directConnectionFailed && <AndroidSyncHelp />}
 
             {/* Sync report on success */}
             {sync.state === 'completed' && sync.report && (

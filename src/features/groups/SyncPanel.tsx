@@ -29,6 +29,7 @@ import {
 } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { useSync } from '@/hooks/useSync'
+import { AndroidSyncHelp } from './AndroidSyncHelp'
 import { useStore } from '@/store'
 import { encodeBase64Url } from '@/lib/base64url'
 import { loadStoredSyncPassphrase, saveStoredSyncPassphrase } from '@/lib/sync-passphrase'
@@ -636,6 +637,7 @@ export function SyncPanel({ groupId, embedded = false, onActiveStateChange }: Sy
                   </div>
                 </div>
               )}
+              {sync.directConnectionFailed && <AndroidSyncHelp />}
               {isWaitingForPeer && !isEmbeddedWaiting && (
                 <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
                   <Loader2 className="h-4 w-4 motion-safe:animate-spin text-primary" />

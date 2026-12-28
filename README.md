@@ -87,6 +87,8 @@ Flux de sincronització:
 3. Les dades es xifren, s'intercanvien i es fusionen amb LWW
 4. Ambdós dispositius queden al dia
 
+Si la connexió falla a la mateixa Wi-Fi i un dels dispositius és Android, ves a **Configuració → Aplicacions → Chrome → Permisos** en aquest dispositiu. Si hi apareix **Dispositius propers**, selecciona **Permet** i torna a sincronitzar. Si uses un altre navegador, comprova el permís d’aquell navegador.
+
 Documentació detallada: `docs/adr/001-sync-architecture.md`
 
 ## Estructura del projecte
