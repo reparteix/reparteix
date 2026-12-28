@@ -219,7 +219,7 @@ export function createSyncSession(
     })
   }
 
-  function maybeCompleteSync(remotePeerId: string): boolean {
+  function maybeCompleteSync(remotePeerId: string, report = status.report): boolean {
     const syncState = getPeerSyncState(remotePeerId)
 
     const inboundSideDone = syncState.localDataApplied || syncState.remoteHadNoData
@@ -230,9 +230,10 @@ export function createSyncSession(
     resetTransferProgress()
     update({
       state: 'completed',
+      report,
       lastSuccessAt: new Date().toISOString(),
-      message: syncState.localDataApplied
-        ? 'Sincronització completada. Els dos dispositius ja estan al dia.'
+      message: report
+        ? buildReportSummary(report)
         : 'Sincronització completada. No hi havia canvis pendents per intercanviar.',
     })
     return true
@@ -531,10 +532,7 @@ export function createSyncSession(
 
       resetTransferProgress()
 
-      if (maybeCompleteSync(remotePeerId)) {
-        update({ report, message: buildReportSummary(report) })
-        return
-      }
+      if (maybeCompleteSync(remotePeerId, report)) return
 
       update({
         state: 'syncing',
@@ -646,7 +644,7 @@ export function createSyncSession(
 
   async function loadLocalGroupExists(): Promise<boolean> {
     try {
-      return (await reparteix.getGroup(groupId)) !== null
+      return Boolean(await reparteix.getGroup(groupId))
     } catch {
       return false
     }
@@ -657,16 +655,9 @@ export function createSyncSession(
       const group = await reparteix.getGroup(groupId)
       if (!group) return null
 
-      const expenses = await reparteix.listExpenses(groupId)
-      const payments = await reparteix.listPayments(groupId)
-
-      return {
-        version: 1,
-        exportedAt: new Date().toISOString(),
-        group,
-        expenses,
-        payments,
-      }
+      // Sync must include soft-deleted movements. Listing methods hide them.
+      const { exportedAt, data: { expenses, payments } } = await reparteix.exportGroup(groupId)
+      return { version: 1, exportedAt, group, expenses, payments }
     } catch {
       return null
     }
