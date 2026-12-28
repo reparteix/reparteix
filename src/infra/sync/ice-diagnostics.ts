@@ -1,31 +1,53 @@
-/** Only return categories, never addresses, ports, credentials or raw SDP. */
-function candidateTypes(description: RTCSessionDescription | null): string {
-  const types = new Set<string>()
+interface Candidate {
+  candidateType?: string
+  address?: string
+  ip?: string
+  port?: number
+  protocol?: string
+  priority?: number
+}
+
+/** Format only the network endpoint. Never copy raw SDP, ICE credentials or stats IDs. */
+function endpoint(candidate?: Candidate): string {
+  if (!candidate) return '—'
+  const { candidateType, port, priority } = candidate
+  const type = candidateType && ['host', 'srflx', 'prflx', 'relay'].includes(candidateType) ? candidateType : '?'
+  const transport = candidate.protocol?.toUpperCase()
+  const protocol = transport === 'UDP' || transport === 'TCP' ? transport : '?'
+  const address = candidate.address || candidate.ip || ''
+  let host = '—'
+  if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(address) || /^[\w.-]+\.local$/i.test(address)) {
+    host = address
+  } else if (address.includes(':') && /^[\da-f:.]+$/i.test(address)) {
+    host = `[${address}]`
+  }
+  const socket = `${host}:${Number.isInteger(port) ? port : '—'}`
+  return `${type} ${protocol} ${socket} · prioritat ${Number.isInteger(priority) ? priority : '—'}`
+}
+
+function candidateList(description: RTCSessionDescription | null): string {
+  const candidates = new Set<string>()
   for (const line of description?.sdp.split(/\r?\n/) ?? []) {
     if (!line.startsWith('a=candidate:')) continue
-    const [, , , , address, , , type] = line.split(/\s+/)
-    if (type === 'host' && address) {
-      types.add(address.endsWith('.local') ? 'mDNS' : address.includes(':') ? 'IPv6' : 'IPv4')
-    } else if (type === 'srflx' || type === 'relay' || type === 'prflx') {
-      types.add(type)
-    }
+    const [, , protocol, priority, address, port, typ, candidateType] = line.split(/\s+/)
+    if (typ !== 'typ' || !candidateType) continue
+    candidates.add(endpoint({ candidateType, protocol, priority: Number(priority), address, port: Number(port) }))
   }
-  return [...types].join(', ') || '—'
+  return candidates.size ? `\n  ${[...candidates].join('\n  ')}` : ' · —'
 }
 
 function pairLines(report: RTCStatsReport): string[] {
-  function typeFor(id: string) {
-    const type = report.get(id)?.candidateType
-    return ['host', 'srflx', 'prflx', 'relay'].includes(type) ? type : '?'
-  }
-
   const lines: string[] = []
-  report.forEach((pair: RTCIceCandidatePairStats) => {
+  report.forEach((pair: RTCIceCandidatePairStats & { priority?: number }) => {
     if (pair.type !== 'candidate-pair') return
     const counts = [pair.requestsSent, pair.requestsReceived, pair.responsesSent, pair.responsesReceived]
       .map(count => typeof count === 'number' ? count : '—')
+    const local = endpoint(report.get(pair.localCandidateId))
+    const remote = endpoint(report.get(pair.remoteCandidateId))
+    const priority = Number.isInteger(pair.priority) ? ` · prioritat ${pair.priority}` : ''
     lines.push(
-      `${typeFor(pair.localCandidateId)} → ${typeFor(pair.remoteCandidateId)} · ${pair.state}\n` +
+      `Parell · ${pair.state}${priority}\n` +
+      `  Local · ${local}\n  Remot · ${remote}\n` +
       `  Peticions ↑${counts[0]} ↓${counts[1]} · Respostes ↑${counts[2]} ↓${counts[3]}`,
     )
   })
@@ -50,8 +72,8 @@ export function observeIce(
     publish([
       `WebRTC · ${role} · ${time} UTC`,
       `ICE ${pc.iceConnectionState} · Connexió ${pc.connectionState}`,
-      `Candidats locals · ${candidateTypes(pc.localDescription)}`,
-      `Candidats remots · ${candidateTypes(pc.remoteDescription)}`,
+      `Candidats locals${candidateList(pc.localDescription)}`,
+      `Candidats remots${candidateList(pc.remoteDescription)}`,
       ...(errors.size ? [`Errors ICE · ${[...errors].join(', ')}`] : []),
       ...(pairs.length ? pairs : ['Cap parell de candidats observat']),
     ].join('\n'))
