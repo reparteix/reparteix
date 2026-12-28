@@ -32,3 +32,16 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Pack CLI
+        run: |
+          npm run build:cli
+          mkdir -p cli-artifact
+          npm pack ./cli --pack-destination cli-artifact
+
+      - name: Upload installable CLI
+        uses: actions/upload-artifact@v4
+        with:
+          name: reparteix-cli
+          path: cli-artifact/*.tgz
+          if-no-files-found: error

@@ -1,0 +1,11 @@
+{
+  "name": "@reparteix/cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Reparteix headless expense management and WebRTC sync",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "bin": { "reparteix": "./reparteix.mjs" },
+  "files": ["reparteix.mjs", "dist", "README.md"],
+  "dependencies": { "playwright-core": "1.66.1" }
+}

@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:cli": "vite build --config vite.cli.config.ts"
   },
   "dependencies": {
     "@radix-ui/react-alert-dialog": "^1.2.1",
