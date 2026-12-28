@@ -68,6 +68,7 @@ The sync system enables browser-to-browser synchronization without a backend:
 - **Config**: Configurable PeerJS/STUN/TURN endpoints (`src/infra/sync/config.ts`)
 - **Session**: Full sync orchestrator (`src/infra/sync/sync-session.ts`)
 - **UI**: SyncPanel component in GroupSettings (`src/features/groups/SyncPanel.tsx`)
+- If the direct channel times out or closes before opening, the sync panel and link page suggest checking the Android browser’s Nearby devices permission for connections on the same Wi-Fi.
 - **Hook**: `useSync` React hook (`src/hooks/useSync.ts`)
 
 ## SDK API Reference

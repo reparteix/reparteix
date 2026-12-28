@@ -65,6 +65,31 @@ describe('sync lifecycle', () => {
     manager.destroy()
   })
 
+  it('flags a direct channel timeout when joining from a link', async () => {
+    const session = createSyncSession('group', 'phrase', { connectionTimeoutMs: 20 })
+    await expect(session.joinSession()).rejects.toThrow('timed out')
+    expect(session.status.directConnectionFailed).toBe(true)
+    session.destroy()
+  })
+
+  it.each([
+    { error: 'closed', directConnectionFailed: true },
+    { error: 'peer-unavailable', directConnectionFailed: false },
+  ])('distinguishes a channel failure from signaling errors ($error)', async ({ error, directConnectionFailed }) => {
+    const session = createSyncSession('group', 'phrase')
+    const previous = FakePeer.instance
+    const joining = session.joinSession()
+    await vi.waitFor(() => {
+      expect(FakePeer.instance).not.toBe(previous)
+      expect(FakePeer.instance.connect).toHaveBeenCalled()
+    })
+    if (error === 'closed') FakePeer.instance.channel.close()
+    else FakePeer.instance.emit('error', new Error(error))
+    await expect(joining).rejects.toThrow(error)
+    expect(session.status.directConnectionFailed).toBe(directConnectionFailed)
+    session.destroy()
+  })
+
   it('invalidates an advertised host session when signaling disconnects', async () => {
     const session = createSyncSession('group', 'phrase')
     await session.startAsHost()
@@ -73,6 +98,7 @@ describe('sync lifecycle', () => {
     peer.emit('disconnected')
     expect(session.status.state).toBe('error')
     expect(session.status.peerId).toBeNull()
+    expect(session.status.directConnectionFailed).toBe(false)
     expect(peer.destroy).toHaveBeenCalledOnce()
     session.destroy()
   })
@@ -88,6 +114,7 @@ describe('sync lifecycle', () => {
     expect(session.status.state).toBe('syncing')
     await vi.advanceTimersByTimeAsync(20)
     expect(session.status.state).toBe('error')
+    expect(session.status.directConnectionFailed).toBe(false)
     expect(channel.close).toHaveBeenCalledOnce()
     session.destroy()
   })

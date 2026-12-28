@@ -1,3 +1,18 @@
+## [1.53.1](https://github.com/reparteix/reparteix/compare/v1.53.0...v1.53.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **sync:** explain Android nearby devices permission when the direct channel fails ([1e04f77](https://github.com/reparteix/reparteix/commit/1e04f77a43339a2948f030a1c8329d26c3acd80a))
+
+# [1.53.0](https://github.com/reparteix/reparteix/compare/v1.52.4...v1.53.0) (2026-12-28)
+
+
+### Features
+
+* add installable Reparteix CLI with WebRTC sync ([278bf23](https://github.com/reparteix/reparteix/commit/278bf23f92c49b39004edb8234eb35797fff071b))
+* **cli:** replace Chromium with native Node WebRTC ([8e41223](https://github.com/reparteix/reparteix/commit/8e412235b16b8e1e5a34d1598ea176b6bc8be06d))
+
 ## [1.52.4](https://github.com/reparteix/reparteix/compare/v1.52.3...v1.52.4) (2026-12-28)
 
 
