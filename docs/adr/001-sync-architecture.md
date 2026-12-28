@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted (PoC)
+Accepted (PoC). The invitation and pairing flow described here is superseded by
+[ADR-004](004-ephemeral-sync-invitations.md).
 
 ## Context
 

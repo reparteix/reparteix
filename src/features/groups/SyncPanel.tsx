@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   RefreshCw,
   Wifi,
@@ -8,9 +8,6 @@ import {
   Loader2,
   Copy,
   Check,
-  Eye,
-  EyeOff,
-  Link2,
   ShieldCheck,
   Smartphone,
   Share2,
@@ -19,8 +16,6 @@ import {
   Power,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import {
   Card,
   CardContent,
@@ -29,9 +24,14 @@ import {
 } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { useSync } from '@/hooks/useSync'
+import {
+  buildSyncInvitationUrl,
+  createSyncInvitation,
+  isRelayTestEnabled,
+  isSyncInvitationExpired,
+  type SyncInvitation,
+} from '@/infra/sync/invitation'
 import { useStore } from '@/store'
-import { encodeBase64Url } from '@/lib/base64url'
-import { loadStoredSyncPassphrase, saveStoredSyncPassphrase } from '@/lib/sync-passphrase'
 import { shareUrl } from '@/lib/web-share'
 import { createQrSvg } from '@/lib/qr'
 import type { SyncReport } from '@/domain/services/sync'
@@ -40,14 +40,6 @@ interface SyncPanelProps {
   groupId: string
   embedded?: boolean
   onActiveStateChange?: (active: boolean) => void
-}
-
-/**
- * Build a shareable sync URL that the receiver can open to auto-join the P2P session.
- */
-function buildSyncUrl(groupId: string, passphrase: string): string {
-  const k = encodeBase64Url(passphrase)
-  return `${window.location.origin}${window.location.pathname}#/sync?g=${encodeURIComponent(groupId)}&k=${k}`
 }
 
 function describeConflictEntity(entity: string, count: number): string {
@@ -223,7 +215,7 @@ function StateBadge({ state }: { state: string }) {
   const labels: Record<string, string> = {
     'idle': 'Preparat',
     'initializing': 'Inicialitzant…',
-    'waiting-for-peer': 'Esperant peer…',
+    'waiting-for-peer': 'Esperant l’altre dispositiu…',
     'connecting': 'Connectant…',
     'syncing': 'Sincronitzant…',
     'completed': 'Completat',
@@ -255,14 +247,14 @@ function SyncStepList({ state, compact = false }: { state: string, compact?: boo
     {
       key: 'prepare',
       title: 'Prepara l\'altre dispositiu',
-      description: 'Obrirà un enllaç i entrarà directament al flux de sync d\'aquest grup.',
+      description: 'Obrirà la invitació i confirmarà la connexió.',
       active: state === 'idle' || state === 'initializing' || state === 'waiting-for-peer',
       done: state === 'connecting' || state === 'syncing' || state === 'completed',
     },
     {
       key: 'connect',
       title: 'Connexió privada entre dispositius',
-      description: 'Els dos dispositius es troben i estableixen la connexió de sync.',
+      description: 'Els dos dispositius verifiquen la invitació abans d’intercanviar dades.',
       active: state === 'connecting',
       done: state === 'syncing' || state === 'completed',
     },
@@ -295,24 +287,52 @@ function SyncStepList({ state, compact = false }: { state: string, compact?: boo
 }
 
 function HandoffCard({
-  qrMarkup,
+  invitation,
+  groupId,
   embedded,
-  sharedLinkStatus,
-  linkCopied,
-  syncUrl,
-  onShare,
-  onCopy,
   onCancel,
 }: {
-  qrMarkup: string
+  invitation: SyncInvitation
+  groupId: string
   embedded: boolean
-  sharedLinkStatus: 'idle' | 'shared' | 'copied'
-  linkCopied: boolean
-  syncUrl: string
-  onShare: () => void
-  onCopy: () => void
   onCancel: () => void
 }) {
+  const syncUrl = buildSyncInvitationUrl(groupId, invitation)
+  const [qr, setQr] = useState<{ markup: string } | { error: true } | null>(null)
+  const [shareStatus, setShareStatus] = useState<
+    'idle' | 'shared' | 'copied' | 'error'
+  >('idle')
+
+  useEffect(() => {
+    let cancelled = false
+    createQrSvg(syncUrl, 184).then(
+      (markup) => { if (!cancelled) setQr({ markup }) },
+      () => { if (!cancelled) setQr({ error: true }) },
+    )
+    return () => { cancelled = true }
+  }, [syncUrl])
+
+  async function handleShare(copyOnly: boolean) {
+    if (isSyncInvitationExpired(invitation)) return
+    try {
+      if (copyOnly) {
+        await navigator.clipboard.writeText(syncUrl)
+        setShareStatus('copied')
+      } else {
+        const result = await shareUrl({
+          title: 'Invitació de sincronització · Reparteix',
+          text: 'Obre aquesta invitació privada a l’altre dispositiu per sincronitzar amb Reparteix.',
+          url: syncUrl,
+        })
+        if (result.method !== 'cancelled') {
+          setShareStatus(result.method === 'clipboard' ? 'copied' : 'shared')
+        }
+      }
+    } catch {
+      setShareStatus('error')
+    }
+  }
+
   return (
     <div className={`${embedded ? 'rounded-[28px] bg-slate-50 dark:bg-slate-900/40' : 'bg-muted/15'} px-3 py-2 sm:px-4`}>
       <div className="mx-auto flex max-w-[272px] flex-col items-center text-center">
@@ -320,124 +340,108 @@ function HandoffCard({
           <div className="rounded-full bg-success/10 p-1.5 text-success">
             <CheckCircle2 className="h-4 w-4" />
           </div>
-          <span>Sincronització activa</span>
+          <span>Invitació activa</span>
         </div>
 
         <div className="w-full rounded-[32px] bg-white p-2.5 shadow-[0_10px_26px_rgba(15,23,42,0.08)]">
-          {qrMarkup ? (
+          {qr && 'markup' in qr ? (
             <div
+              role="img"
+              aria-label="Codi QR de la invitació"
               className="qr-frame aspect-square w-full overflow-hidden rounded-[28px] bg-white"
-              dangerouslySetInnerHTML={{ __html: qrMarkup }}
+              dangerouslySetInnerHTML={{ __html: qr.markup }}
             />
           ) : (
             <div className="flex aspect-square w-full items-center justify-center rounded-[24px] bg-muted px-4 text-center text-xs text-muted-foreground">
-              Preparant el QR…
+              {qr ? 'No s’ha pogut preparar el QR. Fes servir l’enllaç.' : 'Preparant el QR…'}
             </div>
           )}
         </div>
 
         <div className="mt-3 space-y-1">
           <p className="text-[1.7rem] font-semibold leading-none text-foreground">Escaneja el QR</p>
-          <p className="text-sm leading-5 text-muted-foreground">Obre aquest grup a l’altre dispositiu amb el QR o amb l’enllaç temporal.</p>
+          <p className="text-sm leading-5 text-muted-foreground">Obre la invitació a l’altre dispositiu amb el QR o amb l’enllaç.</p>
         </div>
 
         <div className="mt-3 w-full space-y-2">
-          <Button onClick={onShare} className="h-10.5 w-full rounded-full shadow-sm">
-            {sharedLinkStatus !== 'idle' ? <Check className="mr-2 h-4 w-4" /> : <Share2 className="mr-2 h-4 w-4" />}
-            {sharedLinkStatus === 'shared' ? 'Enllaç compartit' : sharedLinkStatus === 'copied' ? 'Enllaç copiat' : 'Compartir enllaç'}
+          <Button type="button" onClick={() => void handleShare(false)} className="h-10.5 w-full rounded-full shadow-sm">
+            <Share2 className="mr-2 h-4 w-4" />
+            Compartir enllaç
           </Button>
 
-          <Button type="button" variant="outline" onClick={onCopy} className="h-10.5 w-full rounded-full bg-background/90">
-            {linkCopied ? <Check className="mr-2 h-4 w-4" /> : <Copy className="mr-2 h-4 w-4" />}
-            {linkCopied ? 'Enllaç copiat' : 'Copiar enllaç'}
+          <Button type="button" variant="outline" onClick={() => void handleShare(true)} className="h-10.5 w-full rounded-full bg-background/90">
+            <Copy className="mr-2 h-4 w-4" />
+            Copiar enllaç
           </Button>
         </div>
 
-        <div className="mt-2.5 w-full text-left">
-          <div className="flex items-start gap-2 text-xs text-muted-foreground">
-            <Link2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">{syncUrl.replace(/^https?:\/\//, '')}</span>
-          </div>
-        </div>
+        <p role="status" className="text-xs text-muted-foreground">
+          {shareStatus === 'shared' && 'Enllaç compartit'}
+          {shareStatus === 'copied' && 'Enllaç copiat'}
+          {shareStatus === 'error' && 'No s’ha pogut compartir o copiar l’enllaç. Pots escanejar el QR.'}
+        </p>
 
         <div className="mt-3 flex w-full items-start gap-2 text-left text-xs text-muted-foreground">
           <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
-          <p className="leading-5">Privat per disseny. Enllaç temporal i dades xifrades amb la contrasenya del grup.</p>
+          <p className="leading-5">
+            Comparteix-la en privat amb un sol dispositiu. És d’un sol ús i caduca a les{' '}
+            <time dateTime={new Date(invitation.expiresAt).toISOString()}>
+              {new Date(invitation.expiresAt).toLocaleTimeString('ca-ES')}
+            </time>.
+          </p>
         </div>
 
+        {invitation.transport === 'relay-test' && (
+          <p className="mt-2 text-xs font-medium text-muted-foreground">Prova per relé TURN</p>
+        )}
+
         <Button type="button" variant="ghost" onClick={onCancel} className="mt-2 h-8 px-0 text-xs text-muted-foreground hover:bg-transparent">
-          Desactivar sincronització
+          Cancel·lar invitació
         </Button>
       </div>
     </div>
   )
 }
 
-export function SyncPanel({ groupId, embedded = false, onActiveStateChange }: SyncPanelProps) {
-  const group = useStore((state) => state.groups.find((item) => item.id === groupId))
-  const updateGroup = useStore((state) => state.updateGroup)
-  const rememberedPassphrase = useMemo(
-    () => group?.syncPassphrase || loadStoredSyncPassphrase(groupId),
-    [group?.syncPassphrase, groupId],
-  )
+export function SyncPanel(props: SyncPanelProps) {
+  return <GroupSyncPanel key={props.groupId} {...props} />
+}
 
-  const [passphraseInput, setPassphrase] = useState(rememberedPassphrase)
-  const passphrase = passphraseInput.trim()
-  const [previousRememberedPassphrase, setPreviousRememberedPassphrase] = useState(rememberedPassphrase)
-  if (rememberedPassphrase !== previousRememberedPassphrase) {
-    setPreviousRememberedPassphrase(rememberedPassphrase)
-    setPassphrase(rememberedPassphrase)
-  }
-  const [showPassphrase, setShowPassphrase] = useState(false)
-  const [mode, setMode] = useState<'idle' | 'host' | 'join'>('idle')
-  const [sharedLinkStatus, setSharedLinkStatus] = useState<'idle' | 'shared' | 'copied'>('idle')
-  const [linkCopied, setLinkCopied] = useState(false)
+function GroupSyncPanel({ groupId, embedded = false, onActiveStateChange }: SyncPanelProps) {
+  const [invitation, setInvitation] = useState<SyncInvitation | null>(null)
+  const [relayTest, setRelayTest] = useState(false)
+  const [startError, setStartError] = useState<string | null>(null)
+  const relayTestAvailable = isRelayTestEnabled()
   const { loadGroups, loadGroupData } = useStore()
 
-  const sync = useSync({
-    groupId,
-    passphrase,
-    autoRetryEnabled: mode !== 'idle',
-  })
+  const sync = useSync({ groupId })
+  const { reset } = sync
 
   const isActive = sync.state !== 'idle' && sync.state !== 'error' && sync.state !== 'completed'
-  const canStart = passphrase.length >= 4
-  const showSetupCopy = sync.state === 'idle'
-  const showCompactStatusDetails = sync.state !== 'idle' && !sync.error
-  const isWaitingForPeer = mode === 'host' && sync.state === 'waiting-for-peer'
+  const isWaitingForPeer = sync.state === 'waiting-for-peer'
   const isEmbeddedWaiting = embedded && isWaitingForPeer
-  const hideSetupWhileWaiting = isWaitingForPeer
-  const syncUrl = canStart ? buildSyncUrl(groupId, passphrase) : ''
+  const canShareInvitation = invitation !== null && isWaitingForPeer
+  const showCompactStatusDetails = sync.state !== 'idle' && sync.state !== 'error'
   const transferProgressPercent = sync.transferTotalChunks > 0
     ? Math.max(0, Math.min(100, (sync.transferCompletedChunks / sync.transferTotalChunks) * 100))
     : 0
   const showTransferProgress = sync.transferDirection !== null && sync.transferTotalChunks > 0
-  const [qrResult, setQrResult] = useState({ url: '', markup: '' })
-  const qrMarkup = qrResult.url === syncUrl ? qrResult.markup : ''
+
+  if (invitation && sync.state !== 'idle' && sync.state !== 'initializing' && !isWaitingForPeer) {
+    setInvitation(null)
+  }
 
   useEffect(() => {
-    let cancelled = false
+    if (!invitation) return
 
-    if (!syncUrl) {
-      return
+    const expire = () => {
+      reset()
+      setInvitation(null)
+      setStartError('La invitació ha caducat. Crea’n una de nova per sincronitzar.')
     }
-
-    createQrSvg(syncUrl, 184)
-      .then((svg) => {
-        if (!cancelled) setQrResult({ url: syncUrl, markup: svg })
-      })
-      .catch(() => {
-        if (!cancelled) setQrResult({ url: syncUrl, markup: '' })
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [syncUrl])
-
-  useEffect(() => {
-    saveStoredSyncPassphrase(groupId, passphrase)
-  }, [groupId, passphrase])
+    const timer = window.setTimeout(expire, Math.max(0, invitation.expiresAt - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [invitation, reset])
 
   useEffect(() => {
     onActiveStateChange?.(isActive)
@@ -446,51 +450,44 @@ export function SyncPanel({ groupId, embedded = false, onActiveStateChange }: Sy
     }
   }, [isActive, onActiveStateChange])
 
-  const persistPassphrase = async (value: string) => {
-    const nextValue = value.trim()
-    saveStoredSyncPassphrase(groupId, nextValue)
-
-    if (group && group.syncPassphrase !== nextValue) {
-      await updateGroup(groupId, { syncPassphrase: nextValue })
-    }
+  const handleReset = () => {
+    reset()
+    setInvitation(null)
+    setStartError(null)
   }
 
-  const handleReset = () => {
-    sync.reset()
-    setMode('idle')
+  const handleCancel = () => {
+    handleReset()
+    setRelayTest(false)
   }
 
   const handleDone = async () => {
-    sync.reset()
-    setMode('idle')
-    setPassphrase('')
+    handleCancel()
     // Reload data to reflect sync changes
     await loadGroups()
     await loadGroupData(groupId)
   }
 
-  const handleCopySyncLink = async () => {
-    const url = syncUrl
-    const result = await shareUrl({
-      title: `Sync de grup · Reparteix`,
-      text: 'Obre aquest enllaç a l\'altre dispositiu per sincronitzar el grup a Reparteix',
-      url,
-    })
-    if (result.method === 'cancelled') return
-    setSharedLinkStatus(result.method === 'clipboard' ? 'copied' : 'shared')
-    setTimeout(() => setSharedLinkStatus('idle'), 3000)
-  }
-
-  const handleCopyRawLink = async () => {
-    if (!syncUrl) return
-    await navigator.clipboard.writeText(syncUrl)
-    setLinkCopied(true)
-    setTimeout(() => setLinkCopied(false), 2000)
+  const handleStart = async () => {
+    handleReset()
+    let nextInvitation: SyncInvitation
+    try {
+      nextInvitation = createSyncInvitation(relayTestAvailable && relayTest ? 'relay-test' : 'direct')
+    } catch {
+      setStartError('No s’ha pogut crear la invitació. Torna-ho a provar.')
+      return
+    }
+    setInvitation(nextInvitation)
+    try {
+      await sync.startAsHost(nextInvitation)
+    } catch {
+      // The sync hook reports connection errors.
+    }
   }
 
   const content = (
     <div className="space-y-4">
-      {showSetupCopy && !hideSetupWhileWaiting && (
+      {sync.state === 'idle' && (
         <div className="space-y-5 px-1">
           <div className="flex items-start gap-3">
             <div className="rounded-full bg-primary/10 p-2 text-primary">
@@ -499,7 +496,7 @@ export function SyncPanel({ groupId, embedded = false, onActiveStateChange }: Sy
             <div className="space-y-1">
               <p className="text-[1.05rem] font-semibold">Sincronitzar grup</p>
               <p className="text-sm leading-6 text-muted-foreground">
-                Activa la sincronització per mantenir aquest grup actualitzat en tots els dispositius.
+                Crea una invitació per sincronitzar aquest grup amb un altre dispositiu.
               </p>
             </div>
           </div>
@@ -514,44 +511,12 @@ export function SyncPanel({ groupId, embedded = false, onActiveStateChange }: Sy
             </div>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="sync-passphrase" className="text-base font-semibold">Contrasenya del grup</Label>
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Input
-                  id="sync-passphrase"
-                  type={showPassphrase ? 'text' : 'password'}
-                  value={passphraseInput}
-                  onChange={(e) => setPassphrase(e.target.value)}
-                  onBlur={() => {
-                    void persistPassphrase(passphrase)
-                  }}
-                  placeholder="Mínim 4 caràcters"
-                  disabled={isActive}
-                  autoComplete="new-password"
-                  className="h-12 rounded-2xl"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassphrase(!showPassphrase)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
-                  aria-label={showPassphrase ? 'Amagar contrasenya' : 'Mostrar contrasenya'}
-                >
-                  {showPassphrase ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-            </div>
-            <p className="text-xs leading-5 text-muted-foreground">
-              Aquesta contrasenya xifra i protegeix les dades del grup mentre es sincronitzen entre dispositius.
-            </p>
-          </div>
-
           <div className="space-y-3">
             <p className="text-base font-semibold">Com funciona?</p>
             <div className="space-y-3 text-sm text-muted-foreground">
               <div className="flex items-start gap-3">
                 <span className="mt-0.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground">1</span>
-                <span>Actives la sincronització</span>
+                <span>Crees una invitació temporal</span>
               </div>
               <div className="flex items-start gap-3">
                 <span className="mt-0.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground">2</span>
@@ -559,29 +524,40 @@ export function SyncPanel({ groupId, embedded = false, onActiveStateChange }: Sy
               </div>
               <div className="flex items-start gap-3">
                 <span className="mt-0.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground">3</span>
-                <span>L’altre dispositiu entra directament al grup</span>
+                <span>Confirmes la connexió a l’altre dispositiu</span>
               </div>
             </div>
           </div>
 
-          {sync.state === 'idle' && (
-            <Button
-              onClick={async () => {
-                setMode('host')
-                try {
-                  await persistPassphrase(passphrase)
-                  await sync.startSync()
-                } catch {
-                  // Error is handled by the sync hook
-                }
-              }}
-              disabled={!canStart}
-              className="h-12 w-full rounded-2xl"
-            >
-              <QrCode className="mr-2 h-4 w-4" />
-              Activar sincronització
-            </Button>
+          {relayTestAvailable && (
+            <label className="flex items-start gap-3 rounded-xl border p-3 text-sm">
+              <input
+                type="checkbox"
+                checked={relayTest}
+                onChange={(event) => setRelayTest(event.target.checked)}
+                className="mt-1 accent-primary"
+              />
+              <span>
+                <span className="block font-medium">Prova per relé TURN</span>
+                <span className="block text-xs text-muted-foreground">Opció de proves: força el pas de la connexió per un relé, en lloc de fer-la directa.</span>
+              </span>
+            </label>
           )}
+
+          {startError && (
+            <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              {startError}
+            </p>
+          )}
+
+          <Button
+            onClick={() => void handleStart()}
+            disabled={invitation !== null}
+            className="h-12 w-full rounded-2xl"
+          >
+            <QrCode className="mr-2 h-4 w-4" />
+            Crear invitació
+          </Button>
 
           <div className="flex items-center justify-center gap-2 pt-1 text-xs text-muted-foreground">
             <LockKeyhole className="h-3.5 w-3.5" />
@@ -605,7 +581,7 @@ export function SyncPanel({ groupId, embedded = false, onActiveStateChange }: Sy
 
             {/* Status message */}
             <div className="space-y-3">
-              {!isWaitingForPeer && <p role="status" className="text-sm font-medium leading-snug">
+              {!isWaitingForPeer && sync.state !== 'error' && <p role="status" className="text-sm font-medium leading-snug">
                 {sync.state === 'completed' && sync.report && !sync.report.conflicts.length && !sync.report.rejected.length
                   ? receivedChangesLabel(sync.report)
                   : sync.message}
@@ -625,13 +601,13 @@ export function SyncPanel({ groupId, embedded = false, onActiveStateChange }: Sy
                 </div>
               )}
               {!isWaitingForPeer && <SyncStepList state={sync.state} compact={embedded} />}
-              {sync.error && (
-                <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              {sync.state === 'error' && (
+                <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
                   <div className="flex items-start gap-2">
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                     <div>
                       <p className="font-medium">Error de sincronització</p>
-                      <p>{sync.error}</p>
+                      <p>No s’ha pogut completar la sincronització. Crea una invitació nova per tornar-ho a provar.</p>
                     </div>
                   </div>
                 </div>
@@ -649,7 +625,7 @@ export function SyncPanel({ groupId, embedded = false, onActiveStateChange }: Sy
                   </summary>
                   <div className="mt-2 space-y-1">
                     {sync.remotePeerIds.length > 0 && (
-                      <p>Dispositius detectats: {sync.remotePeerIds.join(', ')}</p>
+                      <p>Dispositius detectats: {sync.remotePeerIds.length}</p>
                     )}
                     {sync.lastAttemptAt && (
                       <p>Últim intent: {formatSyncTimestamp(sync.lastAttemptAt)}</p>
@@ -663,25 +639,17 @@ export function SyncPanel({ groupId, embedded = false, onActiveStateChange }: Sy
             </div>
 
             {/* Instructions for host + share link */}
-            {mode === 'host' && sync.state === 'waiting-for-peer' && (
+            {canShareInvitation && (
               <div className="space-y-3">
                 <div className="flex items-center justify-center gap-2 text-sm text-primary">
                   <Loader2 className="h-4 w-4 motion-safe:animate-spin" />
                   <span className="font-medium">Esperant connexió de l’altre dispositiu…</span>
                 </div>
                 <HandoffCard
-                  qrMarkup={qrMarkup}
+                  invitation={invitation}
+                  groupId={groupId}
                   embedded={embedded}
-                  sharedLinkStatus={sharedLinkStatus}
-                  linkCopied={linkCopied}
-                  syncUrl={syncUrl}
-                  onShare={() => {
-                    void handleCopySyncLink()
-                  }}
-                  onCopy={() => {
-                    void handleCopyRawLink()
-                  }}
-                  onCancel={handleReset}
+                  onCancel={handleCancel}
                 />
               </div>
             )}
@@ -711,14 +679,16 @@ export function SyncPanel({ groupId, embedded = false, onActiveStateChange }: Sy
                       Tancar
                     </Button>
                   )}
-                  <Button variant="outline" onClick={handleReset} className={sync.state === 'error' ? 'flex-1' : ''}>
-                    <RefreshCw className="h-4 w-4 mr-2" />
-                    Tornar a intentar
-                  </Button>
+                  {sync.state === 'error' && (
+                    <Button variant="outline" onClick={() => void handleStart()} className="flex-1">
+                      <RefreshCw className="h-4 w-4 mr-2" />
+                      Crear una invitació nova
+                    </Button>
+                  )}
                 </>
               )}
               {isActive && !isWaitingForPeer && (
-                <Button variant="ghost" onClick={handleReset} className="text-muted-foreground">
+                <Button variant="ghost" onClick={handleCancel} className="text-muted-foreground">
                   Cancel·lar
                 </Button>
               )}

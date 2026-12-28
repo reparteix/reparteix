@@ -5,7 +5,7 @@ import type { EncryptedPayload } from '../../domain/services/crypto'
 
 // ─── Protocol Version ───────────────────────────────────────────────────────
 
-export const SYNC_PROTOCOL_VERSION = 1
+export const SYNC_PROTOCOL_VERSION = 2
 
 // ─── Message Schemas ────────────────────────────────────────────────────────
 
@@ -14,6 +14,12 @@ const EncryptedPayloadSchema = z.object({
   ciphertext: z.string(),
   salt: z.string(),
 })
+
+// These are the only messages accepted before possession of the invitation is verified.
+const PairingHex = z.string().regex(/^[0-9a-f]{64}$/)
+const PairInitSchema = z.object({ type: z.literal('pair-init'), nonce: PairingHex })
+const PairChallengeSchema = z.object({ type: z.literal('pair-challenge'), nonce: PairingHex, proof: PairingHex })
+const PairResponseSchema = z.object({ type: z.literal('pair-response'), proof: PairingHex })
 
 const HelloMessageSchema = z.object({
   type: z.literal('hello'),
@@ -69,6 +75,9 @@ const ErrorMessageSchema = z.object({
 })
 
 export const SyncMessageSchema = z.discriminatedUnion('type', [
+  PairInitSchema,
+  PairChallengeSchema,
+  PairResponseSchema,
   HelloMessageSchema,
   RequestSyncMessageSchema,
   SyncDataMessageSchema,

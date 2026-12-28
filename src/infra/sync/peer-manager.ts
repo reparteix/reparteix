@@ -21,6 +21,7 @@ import { decodeMessage } from './protocol'
 interface PeerDataConnection {
   readonly peer: string
   readonly open: boolean
+  readonly peerConnection: RTCPeerConnection
   send(data: unknown): void
   close(): void
   on(event: 'open', callback: () => void): void
@@ -48,6 +49,7 @@ export interface PeerConnection {
   state: ConnectionState
   send: (message: SyncMessage) => void
   close: () => void
+  fingerprints: () => { local: string; remote: string } | null
 }
 
 export type MessageHandler = (peerId: string, message: SyncMessage) => void
@@ -66,9 +68,17 @@ export interface PeerManagerEvents {
 export interface PeerManagerOptions {
   config: SyncConfig
   events: PeerManagerEvents
+  relayTest?: boolean
 }
 
 // ─── PeerManager ────────────────────────────────────────────────────────────
+
+// Use the DTLS fingerprints from this specific DataConnection, not signaling IDs.
+function readDtlsFingerprint(sdp: string | undefined): string | null {
+  const values = Array.from((sdp ?? '').matchAll(/^a=fingerprint:sha-256 ([0-9a-f]{2}(?::[0-9a-f]{2}){31})\r?$/gim), match => match[1].toLowerCase())
+  const unique = [...new Set(values)]
+  return unique.length === 1 ? unique[0] : null
+}
 
 /**
  * Manages WebRTC peer connections via PeerJS.
@@ -113,6 +123,12 @@ export function createPeerManager(options: PeerManagerOptions) {
     const connection: PeerConnection = {
       peerId: remotePeerId,
       state: 'connecting',
+      fingerprints: () => {
+        const pc = dataConn.peerConnection
+        const local = readDtlsFingerprint(pc?.localDescription?.sdp)
+        const remote = readDtlsFingerprint(pc?.remoteDescription?.sdp)
+        return local && remote ? { local, remote } : null
+      },
       send: (message: SyncMessage) => {
         if (active && dataConn.open) {
           // With serialization: 'json', PeerJS handles JSON.stringify/parse
@@ -132,6 +148,10 @@ export function createPeerManager(options: PeerManagerOptions) {
     pendingChannels.add(connection)
     dataConn.on('open', () => {
       if (!active) return
+      if (connections.has(remotePeerId)) {
+        connection.close()
+        return
+      }
       pendingChannels.delete(connection)
       connection.state = 'connected'
       connections.set(remotePeerId, connection)
@@ -141,7 +161,7 @@ export function createPeerManager(options: PeerManagerOptions) {
     dataConn.on('data', (raw: unknown) => {
       // PeerJS with serialization: 'json' delivers parsed objects.
       // Validate with Zod for safety.
-      if (!active) return
+      if (!active || connections.get(remotePeerId) !== connection) return
       const message = decodeMessage(raw)
       if (message) {
         events.onMessage?.(remotePeerId, message)
@@ -158,10 +178,11 @@ export function createPeerManager(options: PeerManagerOptions) {
       if (wasOpen) events.onPeerDisconnected?.(remotePeerId)
     })
 
-    dataConn.on('error', (err: Error) => {
+    dataConn.on('error', () => {
       if (!active) return
+      const wasOpen = connection.state === 'connected'
       connection.close()
-      events.onError?.(err)
+      if (wasOpen) events.onPeerDisconnected?.(remotePeerId)
     })
 
     return connection
@@ -205,14 +226,17 @@ export function createPeerManager(options: PeerManagerOptions) {
         }, config.connectionTimeoutMs)
         cancelInit = fail
 
-        void import('peerjs').then(({ Peer }) => {
+        void import('peerjs').then((peerjs) => {
           if (cancelInit !== fail) return
-          peer = new Peer(customPeerId ?? '', {
+          peer = new peerjs.Peer(customPeerId ?? '', {
             host: config.peerJs.host,
             port: config.peerJs.port,
             path: config.peerJs.path,
             secure: config.peerJs.secure,
-            config: {
+            config: options.relayTest ? {
+              iceTransportPolicy: 'relay',
+              iceServers: peerjs.util.defaultConfig.iceServers,
+            } : {
               iceServers: config.iceServers,
             },
           }) as unknown as PeerInstance

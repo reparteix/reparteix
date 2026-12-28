@@ -4,7 +4,7 @@
  * peer-to-peer sync workflow.
  *
  * This is the main entry point for sync operations. It handles:
- * - Creating/joining sync sessions with passphrase-based encryption
+ * - Authenticating a single peer with an ephemeral invitation
  * - Full protocol handshake (hello → request-sync → sync-data → ack)
  * - Bidirectional sync: both peers exchange data
  * - Connection lifecycle and error handling
@@ -12,6 +12,8 @@
 
 import { createPeerManager, createSyncConfig, type SyncConfigOverrides } from './index'
 import type { PeerConnection, ConnectionState } from './peer-manager'
+import { isRelayTestEnabled, isSyncInvitationExpired, type SyncInvitation } from './invitation'
+import { createPairingNonce, signPairingProof, verifyPairingProof, type PairingTranscript } from './pairing'
 import {
   createHelloMessage,
   createRequestSyncMessage,
@@ -48,7 +50,6 @@ export interface SyncSessionStatus {
   remotePeerId: string | null
   remotePeerIds: string[]
   groupId: string
-  passphrase: string
   error: string | null
   report: SyncReport | null
   lastAttemptAt: string | null
@@ -66,7 +67,7 @@ export type SyncSessionListener = (status: SyncSessionStatus) => void
 
 export function createSyncSession(
   groupId: string,
-  passphrase: string,
+  invitation: SyncInvitation,
   configOverrides?: SyncConfigOverrides,
 ) {
   const listeners = new Set<SyncSessionListener>()
@@ -77,7 +78,6 @@ export function createSyncSession(
     remotePeerId: null,
     remotePeerIds: [],
     groupId,
-    passphrase,
     error: null,
     report: null,
     lastAttemptAt: null,
@@ -108,6 +108,7 @@ export function createSyncSession(
   function update(patch: Partial<SyncSessionStatus>) {
     if (disposed) return
     if (patch.state && patch.state !== 'syncing') clearTimeout(transferTimer)
+    if (patch.state === 'error') clearTimeout(expiryTimer)
     status = { ...status, ...patch }
     for (const listener of listeners) {
       listener(status)
@@ -129,18 +130,142 @@ export function createSyncSession(
     })
   }
 
-  // Build a group-specific peer ID prefix for discovery using SHA-256
-  async function buildGroupPeerId(): Promise<string> {
-    const raw = `reparteix-${groupId}-${passphrase}`
-    const encoded = new TextEncoder().encode(raw)
-    const hashBuffer = await globalThis.crypto.subtle.digest('SHA-256', encoded)
-    const hashArray = new Uint8Array(hashBuffer)
-    // Take first 8 bytes and convert to hex for a compact, collision-resistant room ID
-    let hex = ''
-    for (let i = 0; i < 8; i++) {
-      hex += hashArray[i].toString(16).padStart(2, '0')
+  const roomPeerId = `reparteix-invite-${invitation.sessionId}`
+  const expiredError = 'La invitació ha caducat. Crea’n una de nova al dispositiu d’origen.'
+  const pairingError = 'No s’ha pogut autenticar l’altre dispositiu. Crea una invitació nova.'
+  const MAX_PENDING_PAIRS = 4
+  let role: 'host' | 'guest' | null = null
+  let consumed = false
+  let authenticated: PeerConnection | null = null
+  let expiryTimer: ReturnType<typeof setTimeout> | undefined
+  let helloReceived = false
+  let requestReceived = false
+
+  interface PairAttempt {
+    timer: ReturnType<typeof setTimeout>
+    stage: 'init' | 'challenge' | 'response' | 'verifying'
+    guestNonce?: string
+    transcript?: PairingTranscript
+  }
+
+  const pendingPairs = new Map<PeerConnection, PairAttempt>()
+
+  function clearPair(conn: PeerConnection) {
+    clearTimeout(pendingPairs.get(conn)?.timer)
+    pendingPairs.delete(conn)
+  }
+
+  function failSession(error: string) {
+    if (disposed || status.state === 'error') return
+    clearTimeout(expiryTimer)
+    for (const conn of pendingPairs.keys()) clearPair(conn)
+    update({ state: 'error', error, message: error, peerId: null, remotePeerId: null, remotePeerIds: [] })
+    peerManager.destroy()
+  }
+
+  function rejectPair(conn: PeerConnection) {
+    clearPair(conn)
+    conn.close()
+    if (role === 'guest') failSession(pairingError)
+  }
+
+  function startInvitation(nextRole: 'host' | 'guest') {
+    if (role || disposed) throw new Error('Sessió no disponible.')
+    if (isSyncInvitationExpired(invitation)) {
+      failSession(expiredError)
+      throw new Error(expiredError)
     }
-    return `reparteix-${hex}`
+    if (invitation.transport === 'relay-test' && !isRelayTestEnabled()) {
+      const error = 'Prova de relé no disponible.'
+      failSession(error)
+      throw new Error(error)
+    }
+    role = nextRole
+    expiryTimer = setTimeout(() => failSession(expiredError), invitation.expiresAt - Date.now())
+  }
+
+  function activatePair(conn: PeerConnection) {
+    // At most one authenticated connection, even if proofs arrive in parallel.
+    consumed = true
+    authenticated = conn
+    clearTimeout(expiryTimer)
+    for (const pending of pendingPairs.keys()) {
+      clearPair(pending)
+      if (pending !== conn) pending.close()
+    }
+    armTransferTimeout()
+    addRemotePeer(conn.peerId)
+    update({ state: 'syncing', message: 'Dispositiu autenticat. Intercanviant dades…' })
+  }
+
+  type PairMessage = Extract<SyncMessage, { type: 'pair-init' | 'pair-challenge' | 'pair-response' }>
+
+  function isPairMessage(message: SyncMessage): message is PairMessage {
+    return message.type === 'pair-init' || message.type === 'pair-challenge' || message.type === 'pair-response'
+  }
+
+  async function handlePairMessage(conn: PeerConnection, message: PairMessage) {
+    const attempt = pendingPairs.get(conn)
+    if (!attempt || consumed || isSyncInvitationExpired(invitation)) {
+      rejectPair(conn)
+      return
+    }
+    const stillCurrent = () =>
+      !disposed && !consumed && !isSyncInvitationExpired(invitation) && pendingPairs.get(conn) === attempt
+    try {
+      if (role === 'host' && attempt.stage === 'init' && message.type === 'pair-init') {
+        const fingerprints = conn.fingerprints()
+        if (!fingerprints) return rejectPair(conn)
+        const transcript = {
+          guestNonce: message.nonce,
+          hostNonce: createPairingNonce(),
+          hostFingerprint: fingerprints.local,
+          guestFingerprint: fingerprints.remote,
+        }
+        attempt.stage = 'verifying'
+        const proof = await signPairingProof(invitation, groupId, transcript, 'host')
+        if (!stillCurrent()) return
+        attempt.transcript = transcript
+        attempt.stage = 'response'
+        conn.send({ type: 'pair-challenge', nonce: transcript.hostNonce, proof })
+        return
+      }
+
+      if (role === 'guest' && attempt.stage === 'challenge' && attempt.guestNonce && message.type === 'pair-challenge') {
+        const fingerprints = conn.fingerprints()
+        if (!fingerprints) return rejectPair(conn)
+        const transcript = {
+          guestNonce: attempt.guestNonce,
+          hostNonce: message.nonce,
+          hostFingerprint: fingerprints.remote,
+          guestFingerprint: fingerprints.local,
+        }
+        attempt.stage = 'verifying'
+        const verified = await verifyPairingProof(invitation, groupId, transcript, 'host', message.proof)
+        if (!stillCurrent()) return
+        if (!verified) return rejectPair(conn)
+        const proof = await signPairingProof(invitation, groupId, transcript, 'guest')
+        if (!stillCurrent()) return
+        // Verify the host before sending anything except the challenge. The guest
+        // waits for the host's hello before disclosing the group or sending data.
+        activatePair(conn)
+        conn.send({ type: 'pair-response', proof })
+        return
+      }
+
+      if (role === 'host' && attempt.stage === 'response' && attempt.transcript && message.type === 'pair-response') {
+        attempt.stage = 'verifying'
+        const verified = await verifyPairingProof(invitation, groupId, attempt.transcript, 'guest', message.proof)
+        if (!stillCurrent()) return
+        if (!verified) return rejectPair(conn)
+        activatePair(conn)
+        conn.send(createHelloMessage(peerManager.peerId!, [groupId]))
+        return
+      }
+      rejectPair(conn)
+    } catch {
+      if (stillCurrent()) rejectPair(conn)
+    }
   }
 
   const config = createSyncConfig(configOverrides)
@@ -369,13 +494,17 @@ export function createSyncSession(
       return 'L\'altre dispositiu no està disponible. Assegura\'t que té la sessió de sync oberta.'
     }
     if (msg.includes('is taken') || msg.includes('unavailable-id')) {
-      return 'Ja hi ha una sessió activa amb aquesta contrasenya. Tanca-la i torna-ho a provar.'
+      return 'Aquesta invitació ja està activa. Crea’n una de nova i torna-ho a provar.'
     }
     if (msg.includes('Lost connection to server') || msg.includes('disconnected')) {
       return 'S\'ha perdut la connexió amb el servidor de senyalització.'
     }
     if (msg.includes('PeerJS connection timeout')) return 'El servidor de senyalització no ha respost a temps.'
-    if (msg.includes('WebRTC data channel timed out')) return 'No s’ha pogut obrir el canal directe amb l’altre dispositiu a temps.'
+    if (msg.includes('WebRTC data channel timed out')) {
+      return invitation.transport === 'relay-test'
+        ? 'No s’ha pogut obrir el canal de prova amb el relé TURN.'
+        : 'No s’ha pogut obrir el canal directe amb l’altre dispositiu a temps.'
+    }
     if (msg.includes('timeout') || msg.includes('timed out')) {
       return 'La connexió ha trigat massa. Comprova la xarxa i torna-ho a provar.'
     }
@@ -384,13 +513,13 @@ export function createSyncSession(
 
   const peerManager = createPeerManager({
     config,
+    relayTest: invitation.transport === 'relay-test' && isRelayTestEnabled(),
     events: {
       onMessage: handleMessage,
       onPeerConnected: handlePeerConnected,
       onPeerDisconnected: handlePeerDisconnected,
       onError: (err) => {
-        const friendly = friendlyError(err)
-        update({ state: 'error', error: friendly, message: `Error: ${friendly}` })
+        failSession(friendlyError(err))
       },
       onStateChange: handleStateChange,
     },
@@ -399,7 +528,15 @@ export function createSyncSession(
   // ─── Protocol handling ──────────────────────────────────────────────
 
   async function handleMessage(remotePeerId: string, message: SyncMessage) {
-    if (disposed || status.state === 'error') return
+    if (disposed || status.state === 'error' || status.state === 'completed') return
+    const conn = peerManager.connections.get(remotePeerId)
+    if (!conn) return
+    if (conn !== authenticated) {
+      if (isPairMessage(message)) await handlePairMessage(conn, message)
+      else rejectPair(conn)
+      return
+    }
+    if (isPairMessage(message) || (!helloReceived && message.type !== 'hello')) return
     if (status.state === 'syncing') armTransferTimeout()
     try {
       switch (message.type) {
@@ -407,6 +544,8 @@ export function createSyncSession(
           await handleHello(remotePeerId, message)
           break
         case 'request-sync':
+          if (requestReceived) break
+          requestReceived = true
           await handleRequestSync(remotePeerId, message.groupId)
           break
         case 'sync-data':
@@ -426,7 +565,7 @@ export function createSyncSession(
           handleSyncAck(remotePeerId, message)
           break
         case 'error':
-          update({ state: 'error', error: message.message, message: `Error del peer: ${message.message}` })
+          failSession('L’altre dispositiu no ha pogut completar la sincronització.')
           break
       }
     } catch (err) {
@@ -438,19 +577,16 @@ export function createSyncSession(
   async function handleHello(remotePeerId: string, message: SyncMessage & { type: 'hello' }) {
     if (message.protocolVersion !== SYNC_PROTOCOL_VERSION) {
       const conn = peerManager.connections.get(remotePeerId)
-      conn?.send(createErrorMessage('PROTOCOL_MISMATCH', `Versió del protocol incompatible: ${message.protocolVersion}`))
+      conn?.send(createErrorMessage('PROTOCOL_MISMATCH', 'Versió del protocol incompatible.'))
+      failSession('Els dispositius tenen versions de Reparteix incompatibles.')
       return
     }
 
-    addRemotePeer(remotePeerId)
-    update({
-      state: 'syncing',
-      message: 'Connectat. Sincronitzant dades…',
-    })
-
-    // Request sync for our group
+    if (helloReceived || message.peerId !== remotePeerId || !message.groupIds.includes(groupId)) return
+    helloReceived = true
     const conn = peerManager.connections.get(remotePeerId)
     if (conn) {
+      if (role === 'guest') conn.send(createHelloMessage(peerManager.peerId!, [groupId]))
       conn.send(createRequestSyncMessage(groupId))
     }
   }
@@ -483,7 +619,7 @@ export function createSyncSession(
 
       // Encrypt and send
       const json = JSON.stringify(envelope)
-      const encrypted = await encryptSyncPayload(passphrase, json)
+      const encrypted = await encryptSyncPayload(invitation.secret, json)
       await sendEncryptedPayload(conn, groupId, encrypted)
       getPeerSyncState(remotePeerId).localDataSent = true
     } catch (err) {
@@ -504,15 +640,16 @@ export function createSyncSession(
 
     try {
       // Decrypt
-      const json = await decryptSyncPayload(passphrase, payload)
+      const json = await decryptSyncPayload(invitation.secret, payload)
       if (!conn || conn.state !== 'connected' || disposed || status.state === 'error') return
       const raw: unknown = JSON.parse(json)
 
       // Validate
-      SyncEnvelopeV1Schema.parse(raw)
+      const envelope = SyncEnvelopeV1Schema.parse(raw)
+      if (envelope.group.id !== groupId) throw new Error('El grup rebut no correspon a la invitació.')
 
       // Apply merge via SDK
-      const report = await reparteix.sync.applyGroupJson(raw)
+      const report = await reparteix.sync.applyGroupJson(envelope)
 
       if (conn.state !== 'connected' || disposed || peerManager.connections.get(remotePeerId) !== conn) return
       conn.send(createSyncAckMessage(groupId, 'ok'))
@@ -565,22 +702,32 @@ export function createSyncSession(
   }
 
   function handlePeerConnected(conn: PeerConnection) {
-    if (disposed || status.state === 'error') {
+    if (
+      !role || disposed || consumed || status.state === 'error' || isSyncInvitationExpired(invitation) ||
+      pendingPairs.size >= MAX_PENDING_PAIRS || (role === 'guest' && conn.peerId !== roomPeerId)
+    ) {
       conn.close()
       return
     }
-    armTransferTimeout()
-    addRemotePeer(conn.peerId)
-    update({
-      state: 'syncing',
-      message: 'Peer connectat. Intercanviant dades…',
-    })
-
-    // Send hello
-    conn.send(createHelloMessage(peerManager.peerId!, [groupId]))
+    const timer = setTimeout(() => rejectPair(conn), config.connectionTimeoutMs)
+    if (role === 'host') {
+      pendingPairs.set(conn, { timer, stage: 'init' })
+    } else {
+      const guestNonce = createPairingNonce()
+      pendingPairs.set(conn, { timer, stage: 'challenge', guestNonce })
+      update({ message: 'Autenticant l’altre dispositiu…' })
+      conn.send({ type: 'pair-init', nonce: guestNonce })
+    }
   }
 
   function handlePeerDisconnected(remotePeerId: string) {
+    for (const conn of pendingPairs.keys()) {
+      if (conn.peerId === remotePeerId) clearPair(conn)
+    }
+    if (authenticated?.peerId !== remotePeerId) {
+      if (role === 'guest') failSession(pairingError)
+      return
+    }
     const syncState = peerSyncState.get(remotePeerId)
     peerSyncState.delete(remotePeerId)
     removeRemotePeer(remotePeerId)
@@ -624,10 +771,7 @@ export function createSyncSession(
 
   function handleStateChange(connState: ConnectionState) {
     if (connState === 'disconnected' && ['waiting-for-peer', 'connecting', 'initializing'].includes(status.state)) {
-      peerManager.destroy()
-      update({ state: 'error', peerId: null, error: 'S’ha perdut la connexió amb el servidor de senyalització.', message: 'La sessió ja no està disponible. Torna-ho a intentar.' })
-    } else if (connState === 'error') {
-      update({ state: 'error', error: 'Error de connexió', message: 'Error connectant amb el servidor de senyalització.' })
+      failSession('S’ha perdut la connexió amb el servidor de senyalització. Crea una invitació nova.')
     }
   }
 
@@ -690,6 +834,7 @@ export function createSyncSession(
 
     /** Start as host: initialise peer and wait for a remote peer to connect. */
     async startAsHost(): Promise<string> {
+      startInvitation('host')
       update({
         state: 'initializing',
         lastAttemptAt: new Date().toISOString(),
@@ -699,9 +844,9 @@ export function createSyncSession(
 
       try {
         hadLocalGroupAtSessionStart = await loadLocalGroupExists()
-        const roomPeerId = await buildGroupPeerId()
-        if (disposed) throw new Error('Sync session cancelled')
+        if (disposed || isSyncInvitationExpired(invitation)) throw new Error('Sync session cancelled')
         const peerId = await peerManager.init(roomPeerId)
+        if (disposed || isSyncInvitationExpired(invitation)) throw new Error(expiredError)
         update({
           state: 'waiting-for-peer',
           peerId,
@@ -710,13 +855,14 @@ export function createSyncSession(
         return peerId
       } catch (err) {
         const msg = err instanceof Error ? friendlyError(err) : 'Error inicialitzant'
-        update({ state: 'error', error: msg, message: `Error: ${msg}` })
+        failSession(isSyncInvitationExpired(invitation) ? expiredError : msg)
         throw err
       }
     },
 
     /** Start as guest: connect to the host peer and begin sync. */
     async joinSession(): Promise<void> {
+      startInvitation('guest')
       update({
         state: 'initializing',
         lastAttemptAt: new Date().toISOString(),
@@ -726,70 +872,20 @@ export function createSyncSession(
 
       try {
         hadLocalGroupAtSessionStart = await loadLocalGroupExists()
-        if (disposed) throw new Error('Sync session cancelled')
+        if (disposed || isSyncInvitationExpired(invitation)) throw new Error('Sync session cancelled')
         await peerManager.init()
+        if (disposed || isSyncInvitationExpired(invitation)) throw new Error(expiredError)
         update({
           state: 'connecting',
           peerId: peerManager.peerId,
           message: 'Connectant amb el peer…',
         })
 
-        const roomPeerId = await buildGroupPeerId()
         await peerManager.connectTo(roomPeerId)
         // The rest is handled by onPeerConnected → handlePeerConnected
       } catch (err) {
         const msg = err instanceof Error ? friendlyError(err) : 'Error connectant'
-        update({ state: 'error', error: msg, message: `Error: ${msg}` })
-        throw err
-      }
-    },
-
-    /**
-     * Sync v2 entry point: try to create the room first, otherwise join the existing one.
-     */
-    async startSync(): Promise<void> {
-      const roomPeerId = await buildGroupPeerId()
-      update({
-        state: 'initializing',
-        lastAttemptAt: new Date().toISOString(),
-        error: null,
-        message: 'Preparant sincronització…',
-      })
-
-      try {
-        hadLocalGroupAtSessionStart = await loadLocalGroupExists()
-        if (disposed) throw new Error('Sync session cancelled')
-        const peerId = await peerManager.init(roomPeerId)
-        update({
-          state: 'waiting-for-peer',
-          peerId,
-          message: 'Sessió creada. Esperant que es connecti un altre dispositiu…',
-        })
-        return
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Error inicialitzant'
-        if (!msg.includes('is taken') && !msg.includes('unavailable-id')) {
-          const friendly = err instanceof Error ? friendlyError(err) : 'Error inicialitzant'
-          update({ state: 'error', error: friendly, message: `Error: ${friendly}` })
-          throw err
-        }
-
-        peerManager.destroy()
-      }
-
-      try {
-        hadLocalGroupAtSessionStart = await loadLocalGroupExists()
-        if (disposed) throw new Error('Sync session cancelled')
-        await peerManager.init()
-        update({
-          state: 'connecting',
-          peerId: peerManager.peerId,
-          message: 'Sessió existent detectada. Connectant per sincronitzar…',
-        })
-        await peerManager.connectTo(roomPeerId)
-      } catch (err) {
-        const msg = err instanceof Error ? friendlyError(err) : 'Error connectant'
-        update({ state: 'error', error: msg, message: `Error: ${msg}` })
+        failSession(isSyncInvitationExpired(invitation) ? expiredError : msg)
         throw err
       }
     },
@@ -798,6 +894,9 @@ export function createSyncSession(
     destroy() {
       disposed = true
       clearTimeout(transferTimer)
+      clearTimeout(expiryTimer)
+      for (const conn of pendingPairs.keys()) clearPair(conn)
+      authenticated = null
       hadLocalGroupAtSessionStart = null
       incomingPayloadChunks.clear()
       peerSyncState.clear()

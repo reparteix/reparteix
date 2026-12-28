@@ -34,6 +34,7 @@ jobs:
         run: npm run build
         env:
           VITE_BASE_PATH: /pr-${{ github.event.pull_request.number }}/
+          VITE_ENABLE_PEERJS_TURN_TEST: 'true'
 
       - name: Create deployment
         id: deployment
