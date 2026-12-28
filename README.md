@@ -62,9 +62,9 @@ Totes les entitats porten camps comuns: `id` (UUID), `createdAt`, `updatedAt`, `
 
 1. Suma les contribucions de cada pagador i resta la part proporcional de cada participant
 2. Incorpora els pagaments registrats
-3. Minimitza el nombre de transferències amb un algorisme greedy (ordenant creditors i deutors per import descendent)
+3. Suggereix transferències amb un algorisme greedy que no garanteix el mínim (ordenant creditors i deutors per import descendent)
 4. Mòdul de **netting** (`netting.ts`): compara transferències naïves (O(deutors × creditors)) amb les minimitzades, mostrant el nombre estalviat i el % de reducció
-5. Arrodoniment a 2 decimals: `Math.round(x * 100) / 100`
+5. Càlcul en unitats enteres segons la moneda (p. ex., cèntims en EUR). Els residus es reparteixen per resta més gran; els empats segueixen l’ordre dels participants.
 
 ### SDK headless
 

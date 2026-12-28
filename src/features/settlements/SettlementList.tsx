@@ -1,3 +1,4 @@
+import { isMoneyAmount, moneyDigits, moneyStep } from '@/domain/services/money'
 import { useMemo, useState, useEffect, useRef } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ArrowRight, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -110,7 +111,7 @@ export function SettlementList({ group }: SettlementListProps) {
     e.preventDefault()
     if (!fromId || !toId || !amount || fromId === toId) return
     const amountNum = parseLocaleNumber(amount)
-    if (isNaN(amountNum) || amountNum <= 0) return
+    if (!isMoneyAmount(amountNum, group.currency)) return
 
     if (editingPaymentId) {
       const existing = payments.find((payment) => payment.id === editingPaymentId)
@@ -256,11 +257,16 @@ export function SettlementList({ group }: SettlementListProps) {
                         value={amount}
                         onChange={(e) => setAmount(e.target.value)}
                         placeholder="0,00"
-                        step="0.01"
-                        min="0.01"
+                        step={moneyStep(group.currency)}
+                        min={moneyStep(group.currency)}
                         className="flex-1"
                         required
                       />
+                      {amount && !isMoneyAmount(parseLocaleNumber(amount), group.currency) && (
+                        <p role="alert" className="text-sm text-destructive">
+                          Introdueix un import positiu amb un màxim de {moneyDigits(group.currency)} decimals.
+                        </p>
+                      )}
                       <span className="flex items-center text-muted-foreground">
                         {group.currency}
                       </span>

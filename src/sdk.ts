@@ -12,6 +12,8 @@ import {
   type NettingResult,
   type SyncReport,
 } from './domain/services'
+import { computeExpenseShares, validateExpenseMoney } from './domain/services/balances'
+import { assertCurrency, assertMoneyAmount, moneyDigits } from './domain/services/money'
 import { db } from './infra/db'
 import { getLocalDeviceIdentity } from './lib/device-identity'
 
@@ -125,6 +127,7 @@ export const reparteix = {
 
   /** Create a new group and return it. */
   async createGroup(name: string, currency = 'EUR'): Promise<Group> {
+    assertCurrency(currency)
     const timestamp = now()
     const group: Group = {
       id: generateId(),
@@ -222,6 +225,13 @@ export const reparteix = {
     const group = await db.groups.get(id)
     if (!group) throw new Error(`Group not found: ${id}`)
     if (group.archived) throw new Error('Cannot modify an archived group')
+    if (updates.currency && updates.currency !== group.currency) {
+      assertCurrency(updates.currency)
+      if (moneyDigits(updates.currency) !== moneyDigits(group.currency) &&
+          (await db.expenses.where('groupId').equals(id).count() || await db.payments.where('groupId').equals(id).count())) {
+        throw new Error('Cannot change the currency precision of a group with recorded movements')
+      }
+    }
     const patch: Partial<Group> = { ...updates, updatedAt: now() }
     await db.groups.update(id, patch)
     const updatedGroup = { ...group, ...patch }
@@ -395,6 +405,8 @@ export const reparteix = {
   ): Promise<Expense> {
     const group = await db.groups.get(expense.groupId)
     if (group?.archived) throw new Error('Cannot modify an archived group')
+    const currency = group?.currency ?? 'EUR'
+    validateExpenseMoney(expense, currency)
     const timestamp = now()
     const newExpense: Expense = {
       archived: false,
@@ -404,6 +416,7 @@ export const reparteix = {
       updatedAt: timestamp,
       deleted: false,
     }
+    newExpense.computedShares = computeExpenseShares(newExpense, currency)
     await db.transaction('rw', db.expenses, db.activity, async () => {
       await db.expenses.add(newExpense)
       await appendActivity({ groupId: newExpense.groupId, entityType: 'expense', entityId: newExpense.id, action: 'expense.created', after: sanitizeActivitySnapshot(newExpense) })
@@ -415,7 +428,9 @@ export const reparteix = {
   async updateExpense(expense: Expense): Promise<Expense> {
     const group = await db.groups.get(expense.groupId)
     if (group?.archived) throw new Error('Cannot modify an archived group')
-    const updated = { ...expense, updatedAt: now() }
+    const currency = group?.currency ?? 'EUR'
+    validateExpenseMoney(expense, currency)
+    const updated = { ...expense, computedShares: computeExpenseShares(expense, currency), updatedAt: now() }
     const existing = await db.expenses.get(expense.id)
     await db.expenses.update(expense.id, updated)
     await appendActivity({ groupId: expense.groupId, entityType: 'expense', entityId: expense.id, action: 'expense.updated', before: sanitizeActivitySnapshot(existing ?? expense), after: sanitizeActivitySnapshot(updated) })
@@ -472,9 +487,9 @@ export const reparteix = {
     const memberIds = group.members.filter((m) => !m.deleted).map((m) => m.id)
     const expenses = await reparteix.listExpenses(groupId)
     const payments = await reparteix.listPayments(groupId)
-    const balances = calculateBalances(memberIds, expenses, payments)
+    const balances = calculateBalances(memberIds, expenses, payments, group.currency)
 
-    const toArchive = expenses.filter((e) => !e.archived && isExpenseArchivable(e, balances))
+    const toArchive = expenses.filter((e) => !e.archived && isExpenseArchivable(e, balances, group.currency))
     const timestamp = now()
     await Promise.all(
       toArchive.map((e) => db.expenses.update(e.id, { archived: true, updatedAt: timestamp })),
@@ -499,6 +514,7 @@ export const reparteix = {
   ): Promise<Payment> {
     const group = await db.groups.get(payment.groupId)
     if (group?.archived) throw new Error('Cannot modify an archived group')
+    assertMoneyAmount(payment.amount, group?.currency)
     const timestamp = now()
     const newPayment: Payment = {
       ...payment,
@@ -518,6 +534,7 @@ export const reparteix = {
   async updatePayment(payment: Payment): Promise<Payment> {
     const group = await db.groups.get(payment.groupId)
     if (group?.archived) throw new Error('Cannot modify an archived group')
+    assertMoneyAmount(payment.amount, group?.currency)
     const updated = { ...payment, updatedAt: now() }
     const existing = await db.payments.get(payment.id)
     await db.payments.update(payment.id, updated)
@@ -563,19 +580,19 @@ export const reparteix = {
     const expenses = await reparteix.listExpenses(groupId)
     const payments = await reparteix.listPayments(groupId)
 
-    return calculateBalances(memberIds, expenses, payments)
+    return calculateBalances(memberIds, expenses, payments, group.currency)
   },
 
-  /** Calculate minimum settlements needed to clear all debts in a group. */
+  /** Suggest greedy transfers to settle balances; not a guarantee of the fewest transfers. */
   async getSettlements(groupId: string): Promise<Settlement[]> {
     const balances = await reparteix.getBalances(groupId)
-    return calculateSettlements(balances)
+    return calculateSettlements(balances, (await reparteix.getGroup(groupId))?.currency)
   },
 
   /** Calculate netting result: naive vs minimized settlements with comparison stats. */
   async getNetting(groupId: string): Promise<NettingResult> {
     const balances = await reparteix.getBalances(groupId)
-    return calculateNetting(balances)
+    return calculateNetting(balances, (await reparteix.getGroup(groupId))?.currency)
   },
 
   // ─── Import / Export ───────────────────────────────────────────────

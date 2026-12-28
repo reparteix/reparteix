@@ -1,4 +1,5 @@
 import type { Expense, Payment } from '../entities'
+import { assertMoneyAmount, decimalParts, fromMinorUnits, toMinorUnits } from './money'
 
 export interface Balance {
   memberId: string
@@ -11,144 +12,120 @@ export interface Settlement {
   amount: number
 }
 
-/**
- * Compute the share owed by each member for a given expense.
- * Returns a map of memberId → share amount.
- */
-export function computeExpenseShares(expense: Expense): Record<string, number> {
-  const { amount, splitAmong, splitType, splitProportions, splitFixedAmounts } =
-    expense
-
-  if (splitType === 'proportional' && splitProportions) {
-    const totalWeight = splitAmong.reduce(
-      (sum, id) => sum + (splitProportions[id] ?? 1),
-      0,
-    )
-    return Object.fromEntries(
-      splitAmong.map((id) => {
-        const weight = splitProportions[id] ?? 1
-        const share = totalWeight > 0 ? amount * (weight / totalWeight) : 0
-        return [id, share]
-      }),
-    )
+/** Allocate exact units by largest remainder; ties follow the recorded participant order. */
+function allocate(total: bigint, weights: bigint[]): bigint[] {
+  const sum = weights.reduce((acc, weight) => acc + weight, 0n)
+  if (sum === 0n) return allocate(total, weights.map(() => 1n))
+  const products = weights.map(weight => total * weight)
+  const shares = products.map(product => product / sum)
+  let remaining = total - shares.reduce((acc, share) => acc + share, 0n)
+  const order = products.map((product, index) => ({ index, remainder: product % sum }))
+    .sort((a, b) => a.remainder === b.remainder ? a.index - b.index : a.remainder > b.remainder ? -1 : 1)
+  for (const { index } of order) {
+    if (remaining === 0n) break
+    shares[index]++
+    remaining--
   }
-
-  if (splitType === 'fixed' && splitFixedAmounts) {
-    return Object.fromEntries(
-      splitAmong.map((id) => [id, splitFixedAmounts[id] ?? 0]),
-    )
-  }
-
-  // Default: equal split
-  const sharePerPerson = amount / splitAmong.length
-  return Object.fromEntries(splitAmong.map((id) => [id, sharePerPerson]))
+  return shares
 }
 
-/**
- * Calculate the net balance for each member.
- * Positive = is owed money (creditor), Negative = owes money (debtor).
- */
+function expenseShareUnits(expense: Expense, currency: string) {
+  const { splitType, splitProportions, splitFixedAmounts } = expense
+  const ids = [...new Set(expense.splitAmong)]
+  if (ids.length === 0) return new Map<string, bigint>()
+  const total = toMinorUnits(expense.amount, currency)
+  let weights = ids.map(() => 1n)
+  if (splitType === 'proportional' && splitProportions) {
+    const parts = ids.map(id => {
+      const weight = splitProportions[id] ?? 1
+      return decimalParts(Number.isFinite(weight) && weight > 0 ? weight : 1)
+    })
+    const minExponent = Math.min(...parts.map(part => part.exponent))
+    weights = parts.map(({ coefficient, exponent }) => coefficient * 10n ** BigInt(exponent - minExponent))
+  } else if (splitType === 'fixed' && splitFixedAmounts) {
+    // When the fixed amounts sum to the total (mandatory for new records)
+    // these weights produce those amounts exactly. Legacy mismatches are
+    // normalized proportionally for calculation, without modifying storage.
+    weights = ids.map(id => toMinorUnits(Math.max(0, splitFixedAmounts[id] ?? 0), currency))
+  }
+  const shares = allocate(total, weights)
+  return new Map(ids.map((id, index) => [id, shares[index]]))
+}
+
+export function validateExpenseMoney(expense: Pick<Expense, 'amount' | 'splitType' | 'splitAmong' | 'splitFixedAmounts'>, currency = 'EUR') {
+  assertMoneyAmount(expense.amount, currency)
+  if (expense.splitType !== 'fixed') return
+  const total = expense.splitAmong.reduce((sum, id) => {
+    const amount = expense.splitFixedAmounts?.[id] ?? Number.NaN
+    assertMoneyAmount(amount, currency, true)
+    return sum + toMinorUnits(amount, currency)
+  }, 0n)
+  if (total !== toMinorUnits(expense.amount, currency)) throw new Error('Fixed shares must match the expense amount.')
+}
+
+export function computeExpenseShares(expense: Expense, currency = 'EUR'): Record<string, number> {
+  return Object.fromEntries([...expenseShareUnits(expense, currency)].map(([id, units]) => [id, fromMinorUnits(units, currency)]))
+}
+
+/** Positive balances are creditors; negative balances owe money. */
 export function calculateBalances(
   memberIds: string[],
   expenses: Expense[],
   payments: Payment[],
+  currency = 'EUR',
 ): Balance[] {
-  const balanceMap = new Map<string, number>()
-
-  for (const id of memberIds) {
-    balanceMap.set(id, 0)
+  const balanceMap = new Map(memberIds.map(id => [id, 0n]))
+  function add(id: string, units: bigint) {
+    balanceMap.set(id, (balanceMap.get(id) ?? 0n) + units)
   }
 
   for (const expense of expenses) {
     if (expense.deleted) continue
-
-    // Payer paid for everyone, so they are owed
-    balanceMap.set(
-      expense.payerId,
-      (balanceMap.get(expense.payerId) ?? 0) + expense.amount,
-    )
-
-    // Each person who benefited owes their share
-    const shares = computeExpenseShares(expense)
-    for (const memberId of expense.splitAmong) {
-      balanceMap.set(
-        memberId,
-        (balanceMap.get(memberId) ?? 0) - (shares[memberId] ?? 0),
-      )
-    }
+    const shares = expenseShareUnits(expense, currency)
+    if (shares.size === 0) continue
+    add(expense.payerId, toMinorUnits(expense.amount, currency))
+    for (const [memberId, units] of shares) add(memberId, -units)
   }
-
-  // Payments: from pays to
   for (const payment of payments) {
     if (payment.deleted) continue
-    balanceMap.set(
-      payment.fromId,
-      (balanceMap.get(payment.fromId) ?? 0) + payment.amount,
-    )
-    balanceMap.set(
-      payment.toId,
-      (balanceMap.get(payment.toId) ?? 0) - payment.amount,
-    )
+    const amount = toMinorUnits(payment.amount, currency)
+    add(payment.fromId, amount)
+    add(payment.toId, -amount)
   }
-
-  return memberIds.map((id) => ({
-    memberId: id,
-    total: Math.round((balanceMap.get(id) ?? 0) * 100) / 100,
-  }))
+  return memberIds.map(memberId => ({ memberId, total: fromMinorUnits(balanceMap.get(memberId)!, currency) }))
 }
 
-/**
- * Determine whether an expense can be archived.
- * An expense is archivable when all members involved (payer + splitAmong)
- * have a net group balance of 0.
- */
-export function isExpenseArchivable(expense: Expense, balances: Balance[]): boolean {
+export function isExpenseArchivable(expense: Expense, balances: Balance[], currency = 'EUR'): boolean {
   const involvedIds = new Set([expense.payerId, ...expense.splitAmong])
-  return [...involvedIds].every((id) => {
-    const balance = balances.find((b) => b.memberId === id)
-    return balance === undefined || Math.abs(balance.total) < 0.01
-  })
+  return balances.every(balance => !involvedIds.has(balance.memberId) || toMinorUnits(balance.total, currency) === 0n)
 }
 
-/**
- * Minimize settlements using greedy matching.
- * Returns a list of transfers that settle all debts.
- */
-export function calculateSettlements(balances: Balance[]): Settlement[] {
-  const creditors: { id: string; amount: number }[] = []
-  const debtors: { id: string; amount: number }[] = []
-
-  for (const b of balances) {
-    if (b.total > 0.01) {
-      creditors.push({ id: b.memberId, amount: b.total })
-    } else if (b.total < -0.01) {
-      debtors.push({ id: b.memberId, amount: -b.total })
-    }
+export function settlementSides(balances: Balance[], currency: string) {
+  const creditors: { id: string; units: bigint }[] = []
+  const debtors: { id: string; units: bigint }[] = []
+  for (const { memberId, total } of balances) {
+    const units = toMinorUnits(total, currency)
+    if (units > 0n) creditors.push({ id: memberId, units })
+    else if (units < 0n) debtors.push({ id: memberId, units: -units })
   }
+  return { creditors, debtors }
+}
 
-  // Sort descending by amount for greedy matching
-  creditors.sort((a, b) => b.amount - a.amount)
-  debtors.sort((a, b) => b.amount - a.amount)
-
+/** Suggested settlement by greedy matching, not a global minimum guarantee. */
+export function calculateSettlements(balances: Balance[], currency = 'EUR'): Settlement[] {
+  const { creditors, debtors } = settlementSides(balances, currency)
+  creditors.sort((a, b) => a.units > b.units ? -1 : a.units < b.units ? 1 : 0)
+  debtors.sort((a, b) => a.units > b.units ? -1 : a.units < b.units ? 1 : 0)
   const settlements: Settlement[] = []
-  let i = 0
-  let j = 0
-
+  let i = 0, j = 0
   while (i < creditors.length && j < debtors.length) {
-    const amount = Math.min(creditors[i].amount, debtors[j].amount)
-    if (amount > 0.01) {
-      settlements.push({
-        fromId: debtors[j].id,
-        toId: creditors[i].id,
-        amount: Math.round(amount * 100) / 100,
-      })
-    }
-    creditors[i].amount -= amount
-    debtors[j].amount -= amount
-
-    if (creditors[i].amount < 0.01) i++
-    if (debtors[j].amount < 0.01) j++
+    const creditor = creditors[i], debtor = debtors[j]
+    const units = creditor.units < debtor.units ? creditor.units : debtor.units
+    settlements.push({ fromId: debtor.id, toId: creditor.id, amount: fromMinorUnits(units, currency) })
+    creditor.units -= units
+    debtor.units -= units
+    if (creditor.units === 0n) i++
+    if (debtor.units === 0n) j++
   }
-
   return settlements
 }
