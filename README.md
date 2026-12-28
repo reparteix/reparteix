@@ -70,6 +70,10 @@ Totes les entitats porten camps comuns: `id` (UUID), `createdAt`, `updatedAt`, `
 
 L'arxiu `src/sdk.ts` exporta un objecte `reparteix` amb totes les operacions de negoci (CRUD de grups, membres, despeses, pagaments, balanços, liquidacions, i exportació/importació de grups) sense dependre de la UI. El store Zustand delega al SDK.
 
+### CLI per a agents
+
+La [CLI instal·lable](cli/README.md) reutilitza l’SDK i el protocol WebRTC de la webapp. Pot gestionar grups i moviments, exportar/importar còpies i incorporar un dispositiu a un grup existent amb el mateix enllaç de sincronització.
+
 ### Sincronització P2P
 
 Sincronització privada entre dispositius, sense backend propi:
@@ -191,7 +195,7 @@ Configuració a `.releaserc.json`, workflow a `.github/workflows/release.yml`.
 > **⚠️ Regla important:** Quan s'introdueixin canvis que afectin les funcionalitats, l'arquitectura, l'stack tècnic o les convencions del projecte, cal actualitzar **immediatament** els fitxers de documentació:
 >
 > - `README.md` — descripció del projecte, stack, funcionalitats, estructura
-> - `SKILL.md` — referència de l'API del SDK, entitats, convencions (actualitza també la `version` del frontmatter)
+> - `SKILL.md` — guia d’ús de la CLI i referència de l’API de l’SDK
 > - `.github/copilot-instructions.md` — convencions globals per als agents
 > - `.github/agents/*.md` — instruccions específiques per a cada agent
 
