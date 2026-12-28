@@ -1,3 +1,10 @@
+## [1.53.1](https://github.com/reparteix/reparteix/compare/v1.53.0...v1.53.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **sync:** explain Android nearby devices permission when the direct channel fails ([1e04f77](https://github.com/reparteix/reparteix/commit/1e04f77a43339a2948f030a1c8329d26c3acd80a))
+
 # [1.53.0](https://github.com/reparteix/reparteix/compare/v1.52.4...v1.53.0) (2026-12-28)
 
 
