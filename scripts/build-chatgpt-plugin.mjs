@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { copyFile, cp, mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { build } from 'vite'
@@ -11,6 +11,9 @@ try {
   const bundle = join(skill, 'scripts')
   await mkdir(bundle, { recursive: true })
   await copyFile('SKILL.md', join(skill, 'SKILL.md'))
+  await cp('references', join(skill, 'references'), { recursive: true })
+  await mkdir(join(stage, 'assets'))
+  await copyFile('public/pwa-192x192.png', join(stage, 'assets', 'logo.png'))
   await copyFile('plugins/chatgpt/plugin.json', join(stage, 'plugin.json'))
   await build({
     configFile: false,

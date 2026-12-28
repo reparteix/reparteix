@@ -1,6 +1,28 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "reparteix",
-  "version": "0.1.0",
-  "description": "Split shared expenses, see who owes whom, and open the result in Reparteix to save it without an account."
+  "version": "0.2.0",
+  "description": "Split shared expenses, see who owes whom, and open the result in Reparteix to save it without an account.",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Reparteix",
+        "shortDescription": "Reparteix les despeses",
+        "longDescription": "Calcula un repartiment igualitari i consulta les transferències suggerides. Prepara un grup nou per revisar-lo i desar-lo a Reparteix, sense compte. No accedeix als grups existents ni envia diners.",
+        "developerName": "Reparteix",
+        "category": "Productivity",
+        "websiteURL": "https://reparteix.cat/",
+        "capabilities": [
+          "Repartir despeses a parts iguals",
+          "Preparar un grup nou per importar"
+        ],
+        "defaultPrompt": [
+          "Reparteix un sopar de 90 € entre l’Anna, en Pau i la Gina.",
+          "Prepara un grup nou amb les despeses del viatge."
+        ],
+        "logo": "./assets/logo.png",
+        "composerIcon": "./assets/logo.png"
+      }
+    }
+  }
 }

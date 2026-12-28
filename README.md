@@ -201,7 +201,7 @@ Configuració a `.releaserc.json`, workflow a `.github/workflows/release.yml`.
 > **⚠️ Regla important:** Quan s'introdueixin canvis que afectin les funcionalitats, l'arquitectura, l'stack tècnic o les convencions del projecte, cal actualitzar **immediatament** els fitxers de documentació:
 >
 > - `README.md` — descripció del projecte, stack, funcionalitats, estructura
-> - `SKILL.md` — guia d’ús de la CLI i referència de l’API de l’SDK
+> - `SKILL.md` — guia de repartiment al xat; detalls de la [CLI](references/reparteix-cli.md) i de l’[SDK](references/reparteix-sdk.md)
 > - `.github/copilot-instructions.md` — convencions globals per als agents
 > - `.github/agents/*.md` — instruccions específiques per a cada agent
 

@@ -12,7 +12,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "preview": "vite preview",
-    "build:cli": "vite build --config vite.cli.config.ts && node -e \"require('node:fs').copyFileSync('SKILL.md', 'cli/dist/SKILL.md')\"",
+    "build:cli": "vite build --config vite.cli.config.ts && node -e \"require('node:fs').copyFileSync('SKILL.md', 'cli/dist/SKILL.md'); require('node:fs').cpSync('references', 'cli/dist/references', { recursive: true })\"",
     "build:chatgpt": "node scripts/build-chatgpt-plugin.mjs"
   },
   "dependencies": {

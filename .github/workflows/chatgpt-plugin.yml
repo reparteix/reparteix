@@ -7,6 +7,9 @@ on:
       - 'plugins/chatgpt/**'
       - 'scripts/build-chatgpt-plugin.mjs'
       - 'scripts/prepare-reparteix.ts'
+      - 'scripts/verify-chatgpt-package.mjs'
+      - 'references/**'
+      - 'public/pwa-192x192.png'
       - 'src/agent/**'
       - 'src/domain/**'
       - 'SKILL.md'
@@ -32,6 +35,8 @@ jobs:
         run: |
           python3 -m zipfile -e dist-chatgpt/reparteix-chatgpt.zip "$RUNNER_TEMP/reparteix-plugin"
           cmp SKILL.md "$RUNNER_TEMP/reparteix-plugin/skills/reparteix/SKILL.md"
+          diff -r references "$RUNNER_TEMP/reparteix-plugin/skills/reparteix/references"
+          node scripts/verify-chatgpt-package.mjs "$RUNNER_TEMP/reparteix-plugin"
       - uses: actions/upload-artifact@v4
         with:
           name: reparteix-chatgpt

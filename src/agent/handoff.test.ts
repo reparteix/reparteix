@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { APP_IMPORT, MAX_LINK_LENGTH, linkForEncodedHandoff, prepareHandoff } from './handoff'
+import { APP_IMPORT, MAX_LINK_LENGTH, envelopeFromBackup, linkForEncodedHandoff, prepareHandoff } from './handoff'
 
 const draft = {
   name: 'Sopar',
@@ -38,5 +38,38 @@ describe('chat handoff', () => {
   it('uses the existing import route and falls back when the link is too long', () => {
     expect(linkForEncodedHandoff('test')).toBe(APP_IMPORT + 'v1.test')
     expect(linkForEncodedHandoff('x'.repeat(MAX_LINK_LENGTH))).toBeNull()
+  })
+})
+
+describe('precision and handoff from an existing file', () => {
+  it('uses the same exact units as the app and rejects unsupported precision', () => {
+    const exact = prepareHandoff({ ...draft, expenses: [{ ...draft.expenses[0], amount: 10 }] })
+    expect(exact.backup.data.expenses[0].computedShares).toEqual(Object.fromEntries(
+      exact.envelope.group.members.map((member, index) => [member.id, index === 0 ? 3.34 : 3.33]),
+    ))
+    expect(exact.settlements.map(x => x.amount)).toEqual([3.33, 3.33])
+    expect(() => prepareHandoff({ ...draft, expenses: [{ ...draft.expenses[0], amount: 0.001 }] })).toThrow('Invalid amount')
+    expect(() => prepareHandoff({ ...draft, currency: 'ZZZ' })).toThrow('Unsupported currency')
+  })
+
+  it('reuses IDs but excludes passphrases and receipt data', () => {
+    const { backup, envelope } = prepareHandoff(draft)
+    const sanitized = envelopeFromBackup({
+      ...backup,
+      data: { ...backup.data, groups: [{ ...backup.data.groups[0], syncPassphrase: 'fixture' }],
+        expenses: [{ ...backup.data.expenses[0], receiptImage: 'fixture' }] },
+    })
+    expect(JSON.stringify(sanitized)).toBe(JSON.stringify(envelope))
+  })
+
+  it('rejects mixed groups and foreign expense or payment references', () => {
+    const { backup, envelope } = prepareHandoff(draft)
+    const retry = (patch: Partial<typeof backup.data>) => envelopeFromBackup({ ...backup, data: { ...backup.data, ...patch } })
+    expect(() => retry({ groups: [envelope.group, envelope.group] })).toThrow('exactly one')
+    expect(() => retry({ expenses: [{ ...envelope.expenses[0], groupId: 'other' }] })).toThrow('outside this group')
+    expect(() => retry({ payments: [{
+      id: 'p', groupId:'other', fromId: 'from', toId:'to', amount: 1, date:'2026-12-28',
+      createdAt: envelope.exportedAt, updatedAt: envelope.exportedAt, deleted: false,
+    }] })).toThrow('outside this group')
   })
 })
