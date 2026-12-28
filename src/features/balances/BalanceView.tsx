@@ -25,7 +25,7 @@ interface BalanceViewProps {
 const MotionCard = motion.create(Card)
 
 function getSettlementKey({ fromId, toId, amount }: Settlement) {
-  return `${fromId}:${toId}:${amount.toFixed(2)}`
+  return `${fromId}:${toId}:${amount}`
 }
 
 type Recording = {

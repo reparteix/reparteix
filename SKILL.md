@@ -1,6 +1,6 @@
 ---
 name: reparteix
-description: Manage shared expenses — create groups, add members, track expenses (equal or proportional splits) and payments, calculate balances and minimum settlements. Export/import groups as JSON. Sync groups from external JSON snapshots with LWW merge. Local-first, offline-capable PWA.
+description: Manage shared expenses — create groups, add members, track expenses (equal or proportional splits) and payments, calculate balances and suggest settlement transfers. Export/import groups as JSON. Sync groups from external JSON snapshots with LWW merge. Local-first, offline-capable PWA.
 version: 1.6.0
 author: pilipilisbot
 tags:
